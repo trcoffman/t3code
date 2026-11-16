@@ -2,6 +2,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, SecretProviderId } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -279,5 +281,50 @@ it.effect("uploads to OpenRouter only for a listed exact model, as zero-retentio
     const wav = Buffer.from(body.input_audio.data, "base64");
     expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
     expect(wav.readInt16LE(46)).toBe(16384);
+  }),
+);
+
+it.effect("falls back to T3CODE_OPENAI_API_KEY for OpenAI only, and a saved key wins", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async () => Response.json({ text: "hello" }));
+    const hostEnvironment: NodeJS.ProcessEnv = { [CloudSpeech.OPENAI_API_KEY_ENV]: "env-key" };
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+          Layer.provide(Layer.succeed(HostProcess.Environment, hostEnvironment)),
+          Layer.provide(
+            ConfigProvider.layer(
+              ConfigProvider.fromEnv({ env: { [CloudSpeech.OPENAI_API_KEY_ENV]: " env-key " } }),
+            ),
+          ),
+        ),
+      ),
+    );
+    const sentKey = () =>
+      service
+        .transcribe("openai", new Uint8Array(new Float32Array([0, 0.5]).buffer), {
+          ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          speechLanguage: "en",
+        })
+        .pipe(
+          Effect.provideService(FetchHttpClient.Fetch, upstream),
+          Effect.map(() => new Headers(upstream.mock.lastCall?.[1]?.headers).get("authorization")),
+        );
+    expect(hostEnvironment).toEqual({});
+    expect(yield* service.configured).toEqual({
+      openai: true,
+      xai: false,
+      openrouter: false,
+      elevenlabs: false,
+    });
+    expect(Redacted.value(yield* service.readKey("openai"))).toBe("env-key");
+    expect(yield* sentKey()).toBe("Bearer env-key");
+    yield* service.setKey("openai", Redacted.make("saved-key"));
+    expect(yield* sentKey()).toBe("Bearer saved-key");
+    yield* service.setKey("openai", null);
+    expect(yield* sentKey()).toBe("Bearer env-key");
   }),
 );

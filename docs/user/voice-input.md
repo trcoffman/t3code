@@ -10,6 +10,14 @@ Dictate into the composer, citation comments, diff/file annotations, PR comments
   - **Cloud providers (OpenAI, Grok Voice Transcribe, OpenRouter)**: Configure an API key (or [secret reference](./secrets.md)) on an environment to forward recordings to that provider. OpenRouter lets each user pick a model from its live STT catalog and requests zero data retention.
 - **Mobile (iOS and Android)**: Transcribes on-device by default (iOS 26+ or Android 12+ with compatible Google speech services; first use may download a speech model, then works offline). To transcribe on a paired environment or cloud provider instead, configure **Settings → Voice → Transcribe on**. Keep T3 Code open while dictating on Android.
 
+## Voice control
+
+Voice control is a spoken conversation with your agent rather than dictation: say what you want, and it starts or steers work in your threads and tells you out loud when that work finishes, fails, or needs you.
+
+- **Start it**: The sidebar's **Voice control** button, **Start voice control** in the command palette, or `mod+alt+v` on web and desktop; the waveform button at the top of a thread on mobile. Requests that don't name other work go to the thread on screen.
+- **Key and billing**: Runs on the connected environment with its OpenAI API key from **Settings → Voice**, billed to that OpenAI account. A server operator can instead set `T3CODE_OPENAI_API_KEY` at startup; a key saved in Settings takes precedence, and agents never see the variable.
+- **Model**: Uses OpenAI's `gpt-realtime-2.1` by default. To try full-duplex `gpt-live-1`, set `T3CODE_VOICE_AGENT_MODEL=gpt-live-1` for the server (optionally `T3CODE_VOICE_AGENT_BACKEND_MODEL` for the model that runs your requests, `gpt-6-luna` by default). The desktop app reads both from your login shell, and new voice sessions pick up a change. With GPT-Live, voice control can tell you what an agent is waiting to be approved for, but you answer approvals in the app.
+
 ## Set up a local transcription model
 
 In **Settings → Voice → Transcription**, filter by language, download a model, and select **Use model** (reuses matching files from Handy or the Hugging Face cache, or link an existing file via **Use existing**—Core ML/ONNX/MLX builds aren't supported).

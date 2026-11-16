@@ -1,5 +1,8 @@
 import { useGT, useMessages } from "gt-react-native";
 
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
+
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import {
@@ -8,6 +11,7 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
+import { toggleVoiceAgent, voiceAgentRunningAtom } from "../voice-agent/voiceAgentSession";
 import {
   threadTerminalMenu,
   useThreadGitMenuDefinition,
@@ -23,6 +27,8 @@ export function ThreadHeader(props: {
   readonly hasThreadCwd: boolean;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  /** Where voice control runs from this thread; null hides it, as for read-only access. */
+  readonly voiceEnvironmentId?: EnvironmentId | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -32,7 +38,21 @@ export function ThreadHeader(props: {
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const actions: AppBarAction[] = props.hasThreadCwd
+  const voiceRunning = useAtomValue(voiceAgentRunningAtom);
+  const voiceEnvironmentId = props.voiceEnvironmentId ?? null;
+  const voiceActions: AppBarAction[] =
+    voiceEnvironmentId === null
+      ? []
+      : [
+          {
+            accessibilityLabel: voiceRunning ? "End voice control" : "Voice control",
+            icon: "waveform",
+            selected: voiceRunning,
+            separateBackground: false,
+            onPress: () => toggleVoiceAgent(voiceEnvironmentId),
+          },
+        ];
+  const fileActions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
           accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
@@ -44,6 +64,7 @@ export function ThreadHeader(props: {
         },
       ]
     : [];
+  const actions = [...voiceActions, ...fileActions];
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (

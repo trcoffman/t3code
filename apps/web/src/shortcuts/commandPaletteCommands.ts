@@ -16,6 +16,7 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
+import { toggleVoiceAgent } from "../voiceAgent/voiceAgentSession";
 
 function consume(event: KeyboardEvent): void {
   event.preventDefault();
@@ -105,6 +106,12 @@ export function installCommandPaletteCommands(
         if (event.repeat) return;
         const { theme, themeHalves, resolvedTheme } = getThemeSnapshot();
         toggleThemeEditorForTheme({ theme, themeHalves, initialAppearance: resolvedTheme });
+      },
+      "voice.toggle": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        const target = readRouteTarget();
+        toggleVoiceAgent(target?.kind === "server" ? target.threadRef.environmentId : undefined);
       },
       "usage.open": (event) => {
         consume(event);

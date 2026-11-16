@@ -685,6 +685,24 @@ export const pickThemeFiles = DesktopIpc.makeIpcMethod({
   }),
 });
 
+// Electron never shows macOS's microphone prompt by itself: without this call an undecided app
+// gets a live track that delivers only silence.
+export const requestMicrophoneAccess = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.REQUEST_MICROPHONE_ACCESS_CHANNEL,
+  payload: Schema.Undefined,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.window.requestMicrophoneAccess")(function* () {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    if (environment.platform !== "darwin") return true;
+    const status = Electron.systemPreferences.getMediaAccessStatus("microphone");
+    if (status === "granted") return true;
+    if (status !== "not-determined") return false;
+    return yield* Effect.promise(() =>
+      Electron.systemPreferences.askForMediaAccess("microphone").catch(() => false),
+    );
+  }),
+});
+
 export const checkSystemPermission = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.CHECK_SYSTEM_PERMISSION_CHANNEL,
   payload: SystemSettingsPaneSchema,

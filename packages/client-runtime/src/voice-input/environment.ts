@@ -37,7 +37,8 @@ type EnvironmentApiClient<G extends "voice" | "auth"> = Effect.Success<
   ReturnType<typeof makeEnvironmentHttpApiGroupClient<G>>
 >;
 
-const request = Effect.fn("clientRuntime.voiceInput.environmentRequest")(function* <
+/** A request to the environment's `voice` or `auth` HTTP group, signed for its connection. */
+export const request = Effect.fn("clientRuntime.voiceInput.environmentRequest")(function* <
   A,
   E,
   G extends "voice" | "auth",

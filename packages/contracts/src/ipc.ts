@@ -1225,6 +1225,8 @@ export interface DesktopBridge {
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;
   openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
   checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
+  /** macOS: shows the system microphone prompt once; false when access was denied in System Settings. */
+  requestMicrophoneAccess?: () => Promise<boolean>;
   probeRemoteEditors: () => Promise<readonly EditorId[]>;
   pasteAsText: () => Promise<void>;
   onMenuAction: (listener: (action: string) => void) => () => void;

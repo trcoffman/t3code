@@ -13,11 +13,14 @@ import {
   type SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { cloudSpeechLanguages, effectiveSpeechLanguage } from "@t3tools/shared/speech";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -26,6 +29,9 @@ import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
 import { removeSpeechFillerWords } from "./fillerWords.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
+
+/** Used for OpenAI when Settings holds no key; a key saved in Settings wins. */
+export const OPENAI_API_KEY_ENV = "T3CODE_OPENAI_API_KEY";
 
 const endpoints = {
   openai: { url: "https://api.openai.com/v1/audio/transcriptions", model: "gpt-transcribe" },
@@ -110,6 +116,10 @@ export class CloudSpeech extends Context.Service<
     readonly configured: Effect.Effect<CloudSpeechKeys, ServerSettingsError>;
     /** OpenRouter's public transcription catalog, cached briefly on this server. */
     readonly models: Effect.Effect<ReadonlyArray<CloudSpeechModel>, CloudSpeechError>;
+    /** Resolves a stored key fresh, re-reading a vault reference that may have locked. */
+    readonly readKey: (
+      provider: CloudSpeechProvider,
+    ) => Effect.Effect<Redacted.Redacted<string>, CloudSpeechError | ServerSettingsError>;
     readonly setKey: (
       provider: CloudSpeechProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
@@ -129,8 +139,19 @@ export const layer = Layer.effect(
     const settings = yield* ServerSettings.ServerSettingsService;
     const resolver = yield* SecretResolver.SecretResolver;
     const http = yield* HttpClient.HttpClient;
+    // A dedicated name, not OPENAI_API_KEY: a key exported for other tools should not start
+    // billing here unasked, and Codex deliberately keeps OPENAI_API_KEY out of its runtime.
+    const environmentOpenAiKey = yield* Config.String(OPENAI_API_KEY_ENV).pipe(
+      Config.option,
+      Config.map((value) => Option.getOrUndefined(value)?.trim() || undefined),
+    );
+    // Agents and their tools inherit this process's environment; they must never see the key.
+    const hostEnvironment = yield* HostProcess.Environment;
+    delete hostEnvironment[OPENAI_API_KEY_ENV];
     const credentials = settings.getSettings.pipe(
-      Effect.map((value) => value.cloudSpeechCredentials),
+      Effect.map(({ cloudSpeechCredentials: saved }) =>
+        saved.openai || !environmentOpenAiKey ? saved : { ...saved, openai: environmentOpenAiKey },
+      ),
     );
     const configured = credentials.pipe(
       Effect.map(({ openai, xai, openrouter }) => ({
@@ -171,6 +192,20 @@ export const layer = Layer.effect(
       ),
       (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0),
     );
+    const resolveKey = Effect.fn("CloudSpeech.resolveKey")(function* (
+      provider: CloudSpeechProvider,
+    ) {
+      const source = (yield* credentials)[provider];
+      if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
+      // A vault that locked since the last use must not authorize a new request.
+      if (isSecretReference(source)) yield* resolver.invalidate([source]);
+      const unreadable = () => new CloudSpeechError({ provider, reason: "unreadable-key" });
+      const key = yield* requireSettingsSecret(resolver, source).pipe(Effect.mapError(unreadable));
+      if (!isApiKey(key)) return yield* unreadable();
+      return { source, key: Redacted.make(key) };
+    });
+    const readKey = (provider: CloudSpeechProvider) =>
+      resolveKey(provider).pipe(Effect.map(({ key }) => key));
     const setKey = Effect.fn("CloudSpeech.setKey")(function* (
       provider: CloudSpeechProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
@@ -188,8 +223,8 @@ export const layer = Layer.effect(
         options: SpeechTranscriptionOptions,
         model?: string,
       ) {
-        const source = (yield* credentials)[provider];
-        if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
+        if (!(yield* credentials)[provider])
+          return yield* new CloudSpeechError({ provider, reason: "missing-key" });
         if (provider === "openrouter" && (!model || !isModelId(model)))
           return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
         const samples = yield* Effect.try({
@@ -203,16 +238,10 @@ export const layer = Layer.effect(
         const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
         if (provider === "openrouter" && !(yield* models).some((entry) => entry.id === model))
           return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
-        // A vault that locked since the last recording must not authorize a new upload.
-        if (isSecretReference(source)) yield* resolver.invalidate([source]);
-        const unreadable = () => new CloudSpeechError({ provider, reason: "unreadable-key" });
-        const key = yield* requireSettingsSecret(resolver, source).pipe(
-          Effect.mapError(unreadable),
-        );
-        if (!isApiKey(key)) return yield* unreadable();
+        const { source, key } = yield* resolveKey(provider);
         const audio = wave(samples);
         const request = HttpClientRequest.post(endpoints[provider].url).pipe(
-          HttpClientRequest.bearerToken(Redacted.make(key)),
+          HttpClientRequest.bearerToken(key),
           provider === "openrouter"
             ? openRouterBody(model!, audio, language)
             : audioBody(provider, audio, language, options),
@@ -256,6 +285,6 @@ export const layer = Layer.effect(
           }),
         ),
     );
-    return CloudSpeech.of({ configured, models, setKey, transcribe });
+    return CloudSpeech.of({ configured, models, readKey, setKey, transcribe });
   }),
 );

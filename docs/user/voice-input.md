@@ -10,6 +10,14 @@ Dictate into the composer, citation comments, diff/file annotations, PR comments
   - **Cloud providers (OpenAI, Grok Voice Transcribe, OpenRouter)**: Configure an API key (or [secret reference](./secrets.md)) on an environment to forward recordings to that provider. OpenRouter lets each user pick a model from its live STT catalog and requests zero data retention.
 - **Mobile (iOS and Android)**: Transcribes on-device by default (iOS 26+ or Android 12+ with compatible Google speech services; first use may download a speech model, then works offline). To transcribe on a paired environment or cloud provider instead, configure **Settings → Voice → Transcribe on**. Keep T3 Code open while dictating on Android.
 
+## Voice control
+
+Voice control lets you talk to the agent in a thread out loud: what you say goes to that thread's agent as you said it, and you hear the agent's reply when it finishes, fails, or needs you.
+
+- **Start it**: The sidebar's **Voice control** button, **Start voice control** in the command palette, or `mod+alt+v` on web and desktop; the waveform button at the top of a thread on mobile. What you say goes to the thread on screen, or to the last thread you talked to if none is open. To start other work, ask the agent; it can launch threads itself.
+- **Key and billing**: Runs on the connected environment with its OpenAI API key from **Settings → Voice**, billed to that OpenAI account. A server operator can instead set `T3CODE_OPENAI_API_KEY` at startup; a key saved in Settings takes precedence, and agents never see the variable.
+- **Model**: Uses OpenAI's full-duplex `gpt-live-1`. It tells you when an agent needs an approval or an answer, but you give it in the app.
+
 ## Set up a local transcription model
 
 In **Settings → Voice → Transcription**, filter by language, download a model, and select **Use model** (reuses matching files from Handy or the Hugging Face cache, or link an existing file via **Use existing**—Core ML/ONNX/MLX builds aren't supported).

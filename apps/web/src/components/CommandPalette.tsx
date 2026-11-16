@@ -65,6 +65,7 @@ import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   BugIcon,
+  AudioLinesIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -302,6 +303,7 @@ import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { toggleVoiceAgent, useVoiceAgentStore } from "../voiceAgent/voiceAgentSession";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
@@ -542,6 +544,7 @@ function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
+  const voiceActive = useVoiceAgentStore((store) => store.state.status !== "idle");
   const projects = useProjects();
   const referenceThreadRef =
     pathname === "/pull-requests"
@@ -1893,6 +1896,21 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:voice-control",
+    searchTerms: ["voice", "talk", "speak", "realtime", "hands-free", "microphone", "assistant"],
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- Fork-only voice control; English only, not translated.
+    title: voiceActive ? "End voice control" : "Start voice control",
+    icon: <AudioLinesIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "voice.toggle",
+    run: async () => {
+      toggleVoiceAgent(
+        paletteRouteTarget?.kind === "server" ? paletteRouteTarget.threadRef.environmentId : null,
+      );
+    },
+  });
 
   actionItems.push({
     kind: "action",

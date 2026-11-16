@@ -37,6 +37,7 @@ import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
@@ -56,6 +57,7 @@ import {
 } from "../telemetry/ProviderDimensions.ts";
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpClientInput from "./McpClientInput.ts";
+import * as InProcessMcpTools from "./InProcessMcpTools.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
@@ -1927,5 +1929,85 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 export const layer = layerMcpTransport(
   Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
     Layer.provide(ToolFailures.layer),
+  ),
+);
+
+const inProcessClient = McpSchema.McpServerClient.of({
+  clientId: 0,
+  protocolVersion: "2025-06-18",
+  clientCapabilities: {},
+  clientInfo: { name: "t3-in-process", version: packageJson.version },
+  initializePayload: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "t3-in-process", version: packageJson.version },
+  },
+  getClient: Effect.die("In-process MCP calls have no client connection."),
+});
+
+const encodeInProcessJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const callToolText = (result: McpSchema.CallToolResult) =>
+  result.structuredContent !== undefined
+    ? encodeInProcessJson(result.structuredContent)
+    : result.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+
+/**
+ * Orchestration, thread, and project tools on a private `McpServer`. `Layer.fresh` keeps that
+ * server, and the registrations on it, apart from the one /mcp serves.
+ */
+export const layerInProcessMcpTools = Layer.fresh(
+  Layer.effect(
+    InProcessMcpTools.InProcessMcpTools,
+    Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
+      const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
+      const tools = server.tools.map(({ tool }) => ({
+        name: tool.name,
+        description: tool.description ?? "",
+        inputSchema: tool.inputSchema,
+      }));
+      return InProcessMcpTools.InProcessMcpTools.of({
+        tools,
+        call: Effect.fn("InProcessMcpTools.call")(function* (input) {
+          yield* Effect.annotateCurrentSpan({ "mcp.tool.name": input.name });
+          const linkedEnvironments = yield* serverSettings.getSettings.pipe(
+            Effect.map((settings) => settings.linkedEnvironmentsEnabled),
+            Effect.orElseSucceed(() => false),
+          );
+          const scope = McpInvocationContext.withRuntimeModeCeiling(
+            {
+              environmentId,
+              requestNamespace: `client:${input.client.sessionId}`,
+              thread: undefined,
+              client: input.client,
+              capabilities: new Set<McpInvocationContext.McpCapability>(["orchestration"]),
+              issuedAt: yield* Clock.currentTimeMillis,
+              linkedEnvironments,
+            },
+            runtimeModeCeiling,
+          );
+          return yield* server.callTool({ name: input.name, arguments: input.arguments }).pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+            Effect.provideService(McpSchema.McpServerClient, inProcessClient),
+            Effect.map((result) => ({
+              isError: result.isError === true,
+              text: callToolText(result),
+            })),
+            // Unknown tools and invalid arguments; tool failures already return as `isError`.
+            Effect.catch((error) =>
+              Effect.succeed({ isError: true, text: error.message || "The tool call failed." }),
+            ),
+          );
+        }),
+      });
+    }),
+  ).pipe(
+    Layer.provide(
+      Layer.mergeAll(layerOrchestratorToolkit, layerThreadToolkit, layerProjectRegistration).pipe(
+        Layer.provideMerge(layerInProcessMcpServer),
+      ),
+    ),
   ),
 );

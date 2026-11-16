@@ -243,6 +243,10 @@
       "types": "./src/providerSubProviders.ts",
       "default": "./src/providerSubProviders.ts"
     },
+    "./voice-agent": {
+      "types": "./src/voice-agent/index.ts",
+      "default": "./src/voice-agent/index.ts"
+    },
     "./voice-input": {
       "types": "./src/voice-input/index.ts",
       "default": "./src/voice-input/index.ts"

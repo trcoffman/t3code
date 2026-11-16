@@ -235,6 +235,7 @@ import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+import { voiceAgentOverlayInset } from "../voice-agent/voiceAgentSession";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
@@ -1222,7 +1223,8 @@ function ThreadDetailBody(
     () =>
       questionInFlow
         ? 0
-        : contentInsetEndAdjustment.value +
+        : // The voice card floats over the composer, so whichever reaches higher sets the end.
+          Math.max(contentInsetEndAdjustment.value, voiceAgentOverlayInset.value) +
           // The feed's last row keeps a gap above the composer; the status row grows from it.
           Math.max(FEED_END_GAP, floatingControlCoverage.value) +
           (userInputCoverageApplies

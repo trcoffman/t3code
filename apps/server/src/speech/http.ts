@@ -30,6 +30,7 @@ import {
 import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
+import * as VoiceAgent from "../voiceAgent/VoiceAgent.ts";
 
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 const parseAudio = Option.liftThrowable(decodeSpeechPcmRequest);
@@ -83,6 +84,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     const speech = yield* SpeechService.SpeechService;
     const cloud = yield* CloudSpeech.CloudSpeech;
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
+    const voiceAgent = yield* VoiceAgent.VoiceAgent;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -91,6 +93,24 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
       yield* requireEnvironmentScope(scope);
     });
     return handlers
+      .handle(
+        "agentSession",
+        Effect.fn("environment.voice.agentSession")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* voiceAgent.createSession({ sdp: args.payload.sdp });
+        }),
+      )
+      .handle(
+        "agentTool",
+        Effect.fn("environment.voice.agentTool")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* voiceAgent.callTool({
+            name: args.payload.name,
+            arguments: args.payload.arguments,
+            principal: yield* EnvironmentAuthenticatedPrincipal,
+          });
+        }),
+      )
       .handle(
         "cloudKeys",
         Effect.fn("environment.voice.cloudKeys")(function* (args) {

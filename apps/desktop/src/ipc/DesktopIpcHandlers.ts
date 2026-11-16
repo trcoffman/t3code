@@ -61,6 +61,7 @@ import {
   restartAudioService,
   openSystemSettings,
   checkSystemPermission,
+  requestMicrophoneAccess,
   pasteAsText,
   probeRemoteEditors,
   revealWindow,
@@ -188,6 +189,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(appleSpeechAvailable);
   yield* ipc.handle(appleSpeechPrepare);
   yield* ipc.handle(appleSpeechTranscribe);
+  yield* ipc.handle(requestMicrophoneAccess);
   yield* ipc.handle(pasteAsText);
   yield* ipc.handle(revealWindow);
   yield* ipc.handle(allowThreadPopout);

@@ -28,6 +28,14 @@ To hide the microphone and disable the shortcut, open **Settings → Voice**. On
 
 **Settings → Voice** shows what most people change: **Transcribe with**, the model in use (with a **Download** button if it isn't on disk yet), **Language**, **Your dictionary**, **Clean up transcripts**, and **Raw audio** (off by default). Everything else is under **Advanced**: Microphone, Recognition, Models, the project dictionary, and cleanup options. Settings search opens **Advanced** for you.
 
+## Voice control
+
+Voice control lets you talk to the agent in a thread out loud: what you say goes to that thread's agent as you said it, and you hear the agent's reply when it finishes, fails, or needs you.
+
+- **Start it**: The sidebar's **Voice control** button, **Start voice control** in the command palette, or `mod+alt+v` on web and desktop; the waveform button at the top of a thread on mobile. What you say goes to the thread on screen, or to the last thread you talked to if none is open. To start other work, ask the agent; it can launch threads itself.
+- **Key and billing**: Runs on the connected environment with its OpenAI API key from **Settings → Voice**, billed to that OpenAI account. A server operator can instead set `T3CODE_OPENAI_API_KEY` at startup; a key saved in Settings takes precedence, and agents never see the variable.
+- **Model**: Uses OpenAI's full-duplex `gpt-live-1`. It tells you when an agent needs an approval or an answer, but you give it in the app.
+
 ## Set up a local transcription model
 
 The **Model** line downloads the selected model. To pick another, open **Advanced → Models**, filter by language, download a model, and select **Use model** (reuses matching files from Handy or the Hugging Face cache, or link an existing file via **Use existing**—Core ML/ONNX/MLX builds aren't supported).

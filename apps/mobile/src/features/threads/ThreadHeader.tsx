@@ -34,6 +34,7 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
+import { toggleVoiceAgent, voiceAgentRunningAtom } from "../voice-agent/voiceAgentSession";
 import {
   threadTerminalMenu,
   useThreadGitMenuDefinition,
@@ -53,6 +54,8 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  /** Where voice control runs from this thread; null hides it, as for read-only access. */
+  readonly voiceEnvironmentId?: EnvironmentId | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -118,7 +121,19 @@ export function ThreadHeader(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
+  const voiceRunning = useAtomValue(voiceAgentRunningAtom);
+  const voiceEnvironmentId = props.voiceEnvironmentId ?? null;
   const actions: AppBarAction[] = [];
+  if (voiceEnvironmentId !== null) {
+    actions.push({
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- Fork-only voice control; English only, not translated.
+      accessibilityLabel: voiceRunning ? "End voice control" : "Voice control",
+      icon: "waveform",
+      selected: voiceRunning,
+      separateBackground: false,
+      onPress: () => toggleVoiceAgent(voiceEnvironmentId),
+    });
+  }
   if (props.hasThreadCwd) {
     actions.push({
       accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,

@@ -1,8 +1,11 @@
+import AVFoundation
 import AudioToolbox
 import ExpoModulesCore
 import Foundation
 
 public class T3VoiceTranscriptionModule: Module {
+  private var routeObserver: NSObjectProtocol?
+
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
 
@@ -23,6 +26,27 @@ public class T3VoiceTranscriptionModule: Module {
     AsyncFunction("transcribeWithAppleSpeech") { (uri: URL, locale: String) async throws -> String in
       guard #available(iOS 26, *) else { throw CocoaError(.featureUnsupported) }
       return try await AppleSpeechEngine.transcribe(locale, file: uri)
+    }
+
+    // WebRTC's echo-cancelling voice chat mode plays through the earpiece; voice control is
+    // hands-free, so prefer the speaker whenever the earpiece would be used.
+    Function("setVoiceCallSpeaker") { (enabled: Bool) in
+      if let observer = self.routeObserver {
+        NotificationCenter.default.removeObserver(observer)
+        self.routeObserver = nil
+      }
+      guard enabled else {
+        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
+        return
+      }
+      self.routeObserver = NotificationCenter.default.addObserver(
+        forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+      ) { _ in preferSpeakerOverEarpiece() }
+      preferSpeakerOverEarpiece()
+    }
+
+    OnDestroy {
+      if let observer = self.routeObserver { NotificationCenter.default.removeObserver(observer) }
     }
 
     AsyncFunction("decodeRecording") { (uri: URL) throws -> Data in
@@ -55,6 +79,15 @@ public class T3VoiceTranscriptionModule: Module {
       return pcm
     }
   }
+}
+
+/// Headphones, Bluetooth, and car audio keep their route; only the earpiece is swapped out.
+private func preferSpeakerOverEarpiece() {
+  let session = AVAudioSession.sharedInstance()
+  guard session.category == .playAndRecord,
+    session.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver })
+  else { return }
+  try? session.overrideOutputAudioPort(.speaker)
 }
 
 private func check(_ status: OSStatus) throws {

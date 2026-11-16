@@ -146,6 +146,7 @@ import {
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
+import { useVoiceAgentThreadFocus } from "../voice-agent/useVoiceAgentThreadFocus";
 import {
   useAndroidWorkspaceBack,
   useWorkspaceBackNavigation,
@@ -888,6 +889,7 @@ function ThreadRouteContent(
           : chosenInspectorMode;
     return mode === "files" && selectedThreadCwd === null ? null : mode;
   })();
+  useVoiceAgentThreadFocus(environmentIdRaw, threadId);
   const revealPreview = useEffectEvent(() => showInspector());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the workspace navigator's inspector pane when route params bring a preview target
   useEffect(() => {
@@ -1597,6 +1599,7 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
+              voiceEnvironmentId={canOperateThread ? selectedThread.environmentId : null}
             />
           )
         }

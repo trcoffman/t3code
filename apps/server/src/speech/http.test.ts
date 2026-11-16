@@ -42,6 +42,7 @@ import * as SpeechSynthesisStreams from "./synthesisStreams.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as VoiceAgentTestkit from "../voiceAgent/VoiceAgent.testkit.ts";
 import { speechHttpApiLayer } from "./http.ts";
 import * as MathSpeech from "./MathSpeech.ts";
 import * as OpenRouterSignIn from "./OpenRouterSignIn.ts";
@@ -77,6 +78,7 @@ const makeCloudSpeech = (overrides: Partial<CloudSpeech.CloudSpeech["Service"]> 
       models: Effect.succeed([]),
       setKey: () => Effect.void,
       transcribe: () => Effect.succeed(""),
+      readKey: () => Effect.die("not used"),
       ...overrides,
     }),
   );
@@ -140,6 +142,7 @@ const baseDependencies = Layer.mergeAll(
   ProviderRegistry.layerEmpty,
   serverSettingsLayer,
   MathSpeech.layer,
+  VoiceAgentTestkit.layerUnused,
   ServerEnvironment.layer.pipe(
     Layer.provide(ServerSecretStore.layer),
     Layer.provide(serverSettingsLayer),

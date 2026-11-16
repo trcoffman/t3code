@@ -62,6 +62,7 @@ const withSource = (
           models: Effect.succeed([]),
           setKey: () => Effect.void,
           transcribe: () => Effect.succeed(""),
+          readKey: () => Effect.die("not used"),
         }),
       ),
     ),

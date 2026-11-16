@@ -88,6 +88,7 @@
     "./providerSkills": "./src/providerSkills.ts",
     "./providerUpdateRequiredModels": "./src/providerUpdateRequiredModels.ts",
     "./providerSubProviders": "./src/providerSubProviders.ts",
+    "./voice-agent": "./src/voice-agent/index.ts",
     "./voice-input": "./src/voice-input/index.ts",
     "./t3ToolSummary": "./src/t3ToolSummary.ts",
     "./relay": "./src/relay/index.ts",

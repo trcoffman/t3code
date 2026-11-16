@@ -40,6 +40,7 @@ import * as SpeechService from "./SpeechService.ts";
 import * as MathSpeech from "./MathSpeech.ts";
 import * as SpeechSynthesisStreams from "./synthesisStreams.ts";
 import { rawAsset } from "../rawAsset.ts";
+import * as VoiceAgent from "../voiceAgent/VoiceAgent.ts";
 
 const parseAudio = Option.liftThrowable(decodeSpeechUpload);
 const isTextGenerationError = Schema.is(TextGenerationError);
@@ -184,6 +185,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
           }),
         );
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
+    const voiceAgent = yield* VoiceAgent.VoiceAgent;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -300,6 +302,24 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
           // The request names a path on this machine and the result reveals what is there.
           yield* requireEnvironmentScope(AuthFilesystemReadScope);
           return yield* local.link(args.payload.path).pipe(mapInstallError(true));
+        }),
+      )
+      .handle(
+        "agentSession",
+        Effect.fn("environment.voice.agentSession")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* voiceAgent.createSession({ sdp: args.payload.sdp });
+        }),
+      )
+      .handle(
+        "agentTool",
+        Effect.fn("environment.voice.agentTool")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* voiceAgent.callTool({
+            name: args.payload.name,
+            arguments: args.payload.arguments,
+            principal: yield* EnvironmentAuthenticatedPrincipal,
+          });
         }),
       )
       .handle(

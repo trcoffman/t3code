@@ -72,6 +72,13 @@ import {
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
+import {
+  VoiceAgentError,
+  VoiceAgentSessionRequest,
+  VoiceAgentSessionResult,
+  VoiceAgentToolCallRequest,
+  VoiceAgentToolCallResult,
+} from "./voiceAgent.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
   OrchestrationV2ShellHttpSnapshot,
@@ -857,6 +864,22 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
 ) {}
 
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
+  .add(
+    HttpApiEndpoint.post("agentSession", "/api/voice/agent/session", {
+      headers: OptionalBearerHeaders,
+      payload: VoiceAgentSessionRequest,
+      success: VoiceAgentSessionResult,
+      error: [...EnvironmentScopedOperationErrors, VoiceAgentError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("agentTool", "/api/voice/agent/tool", {
+      headers: OptionalBearerHeaders,
+      payload: VoiceAgentToolCallRequest,
+      success: VoiceAgentToolCallResult,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
   .add(
     HttpApiEndpoint.get("cloudKeys", "/api/voice/cloud/keys", {
       headers: OptionalBearerHeaders,

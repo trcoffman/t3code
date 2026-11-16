@@ -22,13 +22,16 @@ import {
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { splitReadAloudSpans } from "@t3tools/shared/read-aloud";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { cloudSpeechLanguages, effectiveSpeechLanguage } from "@t3tools/shared/speech";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -129,6 +132,9 @@ const decodeElevenLabsVoices = Schema.decodeUnknownEffect(
     }),
   ),
 );
+
+/** Used for OpenAI when Settings holds no key; a key saved in Settings wins. */
+export const OPENAI_API_KEY_ENV = "T3CODE_OPENAI_API_KEY";
 
 const endpoints = {
   openai: { url: "https://api.openai.com/v1/audio/transcriptions", model: "gpt-transcribe" },
@@ -309,6 +315,10 @@ export class CloudSpeech extends Context.Service<
     readonly configured: Effect.Effect<CloudSpeechKeys, ServerSettingsError>;
     /** OpenRouter's public transcription catalog, cached briefly on this server. */
     readonly models: Effect.Effect<ReadonlyArray<CloudSpeechModel>, CloudSpeechError>;
+    /** Resolves a stored key fresh, re-reading a vault reference that may have locked. */
+    readonly readKey: (
+      provider: CloudSpeechProvider,
+    ) => Effect.Effect<Redacted.Redacted<string>, CloudSpeechError | ServerSettingsError>;
     readonly setKey: (
       provider: CloudSpeechProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
@@ -328,8 +338,19 @@ export const layer = Layer.effect(
     const settings = yield* ServerSettings.ServerSettingsService;
     const resolver = yield* SecretResolver.SecretResolver;
     const http = yield* HttpClient.HttpClient;
+    // A dedicated name, not OPENAI_API_KEY: a key exported for other tools should not start
+    // billing here unasked, and Codex deliberately keeps OPENAI_API_KEY out of its runtime.
+    const environmentOpenAiKey = yield* Config.String(OPENAI_API_KEY_ENV).pipe(
+      Config.option,
+      Config.map((value) => Option.getOrUndefined(value)?.trim() || undefined),
+    );
+    // Agents and their tools inherit this process's environment; they must never see the key.
+    const hostEnvironment = yield* HostProcess.Environment;
+    delete hostEnvironment[OPENAI_API_KEY_ENV];
     const credentials = settings.getSettings.pipe(
-      Effect.map((value) => value.cloudSpeechCredentials),
+      Effect.map(({ cloudSpeechCredentials: saved }) =>
+        saved.openai || !environmentOpenAiKey ? saved : { ...saved, openai: environmentOpenAiKey },
+      ),
     );
     const resolveKey = Effect.fn("CloudSpeech.resolveKey")(function* <E>(
       source: SettingsSecretValue | undefined,
@@ -789,6 +810,13 @@ export const layer = Layer.effect(
           Stream.withSpan("CloudSpeech.stream"),
         );
       });
+    const readKey = Effect.fn("CloudSpeech.readKey")(function* (provider: CloudSpeechProvider) {
+      const key = yield* resolveKey(
+        (yield* credentials)[provider],
+        (reason, cause) => new CloudSpeechError({ provider, reason, cause }),
+      );
+      return Redacted.make(key);
+    });
     const setKey = Effect.fn("CloudSpeech.setKey")(function* (
       provider: CloudSpeechProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
@@ -873,6 +901,14 @@ export const layer = Layer.effect(
           }),
         ),
     );
-    return CloudSpeech.of({ configured, models, setKey, transcribe, synthesisModels, stream });
+    return CloudSpeech.of({
+      configured,
+      models,
+      readKey,
+      setKey,
+      transcribe,
+      synthesisModels,
+      stream,
+    });
   }),
 );

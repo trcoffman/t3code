@@ -48,6 +48,8 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as InProcessMcpTools from "../mcp/InProcessMcpTools.ts";
+import * as VoiceAgent from "../voiceAgent/VoiceAgent.ts";
 import { speechHttpApiLayer } from "./http.ts";
 import * as MathSpeech from "./MathSpeech.ts";
 import * as OpenRouterSignIn from "./OpenRouterSignIn.ts";
@@ -84,6 +86,7 @@ const makeCloudSpeech = (overrides: Partial<CloudSpeech.CloudSpeech["Service"]> 
       models: Effect.succeed([]),
       setKey: () => Effect.void,
       transcribe: () => Effect.succeed(""),
+      readKey: () => Effect.die("not used"),
       ...overrides,
     }),
   );
@@ -174,6 +177,20 @@ const baseDependencies = Layer.mergeAll(
   ),
 );
 
+// A voice agent with no tools to call; it reads its key from each test's cloud speech.
+const voiceAgentLayer = VoiceAgent.layer.pipe(
+  Layer.provide(
+    Layer.succeed(
+      InProcessMcpTools.InProcessMcpTools,
+      InProcessMcpTools.InProcessMcpTools.of({
+        tools: [],
+        call: ({ name }) => Effect.succeed({ isError: true, text: `Unknown tool: ${name}` }),
+      }),
+    ),
+  ),
+  Layer.provide(FetchHttpClient.layer),
+);
+
 const makeVoiceRoutes = (options: {
   readonly auth: Layer.Layer<EnvironmentAuthenticatedAuth>;
   readonly cloud?: Partial<CloudSpeech.CloudSpeech["Service"]>;
@@ -191,6 +208,7 @@ const makeVoiceRoutes = (options: {
         Layer.provide(NodeCrypto.layer),
       ),
     ),
+    Layer.provide(voiceAgentLayer),
     Layer.provide(cloudLayer),
     Layer.provide(makeLocalSpeechSynthesis(options.local)),
     Layer.provide(makeSpeechSynthesisStreams(options.streams)),

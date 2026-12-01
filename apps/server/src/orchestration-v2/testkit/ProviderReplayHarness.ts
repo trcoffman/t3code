@@ -25,6 +25,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import * as CheckpointStore from "../../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as McpSessionRegistryTestkit from "../../mcp/McpSessionRegistry.testkit.ts";
+import * as JjProcess from "../../vcs/JjProcess.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as PreviewAgentActivity from "../../preview/PreviewAgentActivity.ts";
@@ -384,6 +385,7 @@ export function layerWithRegistry<Error>(
     Layer.provideMerge(layerLeaves),
     Layer.provide(
       CheckpointStore.layer.pipe(
+        Layer.provide(Layer.mock(JjProcess.JjProcess)({})),
         Layer.provide(VcsDriverRegistry.layer),
         Layer.provide(VcsProcess.layer),
       ),

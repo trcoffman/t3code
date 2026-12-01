@@ -57,6 +57,47 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
     ),
   );
 
+  it.effect("hands a colocated jj checkout's Git actions to jj, never to Git", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-jj-stacked-" });
+      yield* fileSystem.makeDirectory(`${cwd}/.jj/repo`, { recursive: true });
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const result = yield* workflow.runStackedAction({ actionId: "a", cwd, action: "push" });
+      assert.strictEqual(result.push.branch, "pushed-with-jj");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        GitWorkflowService.layer.pipe(
+          Layer.provide(
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              resolve: ({ cwd }) =>
+                Effect.succeed({
+                  kind: "git",
+                  repository: { rootPath: cwd },
+                } as VcsDriverRegistry.VcsDriverHandle),
+            }),
+          ),
+          Layer.provide(
+            Layer.mock(GitManager.GitManager)({
+              runStackedAction: () => Effect.die("ran a Git action in a jj checkout"),
+              runJjStackedAction: (input) =>
+                Effect.succeed({
+                  action: input.action,
+                  branch: { status: "skipped_not_requested" },
+                  commit: { status: "skipped_not_requested" },
+                  push: { status: "pushed", branch: "pushed-with-jj" },
+                  pr: { status: "skipped_not_requested" },
+                  toast: { title: "Pushed", cta: { kind: "none" } },
+                }),
+            }),
+          ),
+          Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+        ),
+      ),
+    ),
+  );
+
   it.effect("reads no HEAD path from a removed worktree without spawning Git", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

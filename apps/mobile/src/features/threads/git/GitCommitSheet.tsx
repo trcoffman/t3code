@@ -8,6 +8,7 @@ import { T, useGT, Var } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { checkoutRefLabel } from "@t3tools/client-runtime/state/vcs";
 
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../../components/ui/AppText";
@@ -158,7 +159,11 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
       header={
         <SheetHeader
           title={gt`Commit changes`}
-          subtitle={[repository?.name, gitStatus.data?.refName ?? gt`(detached HEAD)`]
+          subtitle={[
+            repository?.name,
+            checkoutRefLabel(gitStatus.data, selectedThread?.vcsScope?.revset) ??
+              gt`(detached HEAD)`,
+          ]
             .filter(Boolean)
             .join(" · ")}
           onCancel={() => navigation.goBack()}

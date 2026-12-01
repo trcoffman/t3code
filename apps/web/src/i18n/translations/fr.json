@@ -22842,5 +22842,31 @@
       }
     ]
   ],
-  "4ffc7bec32e0b867": ["Éléments de navigation : ", ["enabled"], " sur ", ["total"], " activés"]
+  "4ffc7bec32e0b867": ["Éléments de navigation : ", ["enabled"], " sur ", ["total"], " activés"],
+  "95a7984d464b77af": "Jujutsu enregistre votre travail au fil de l’eau, il n’y a donc rien à committer.",
+  "8575122af5ae3b9d": "Créez un bookmark jj pour pousser.",
+  "8afd57466882d2e3": "Choisir le revset du fil",
+  "1b6e59c999975d61": "Choisir un revset...",
+  "7ae122820e7093a3": "Modifier le revset...",
+  "3084fd3b8658047f": "Copie de travail",
+  "51b9d7f73d56561e": "Chargement du revset...",
+  "d5da364f3ffb7fa7": "Copie de travail",
+  "08144d2d78b1786f": "Revset",
+  "b5b0ceaa0a9f9945": ["Working copy (", ["changeId"], ")"],
+  "ec72af166cb107d4": "Saisissez un revset qui ne commence pas par un tiret.",
+  "fa681d9f8f40db46": "Revset du fil",
+  "edb93f51516f6faa": "Les révisions jj qui contiennent le travail de ce fil. Modifications les affiche en un seul diff, donc un fil dans un megamerge ne montre que sa propre pile.",
+  "787c944b457608b6": "Demander à l'agent",
+  "d01447e52d9eff95": "Effacer",
+  "19cfb08bc05e2678": "Enregistrer",
+  "c9908ba24053a292": "Mixte. Saisissez une commande à appliquer à toutes les cibles sélectionnées.",
+  "6f09353720dc0064": "Intégrée",
+  "83f8b7615d750980": "S’exécute dans le dossier du projet à la place de git worktree add, ou de jj workspace add dans un dépôt jj. $T3_WORKTREE_PATH, $T3_WORKTREE_NAME et $T3_WORKTREE_REF indiquent où et quoi extraire. Affichez le dossier sur la dernière ligne si la commande choisit le sien.",
+  "49c91855ad69352a": "Réinitialiser la commande d’ajout de worktree",
+  "408a3976ee2c2752": "S’exécute dans le dossier du projet pour supprimer le worktree situé à $T3_WORKTREE_PATH, nommé $T3_WORKTREE_NAME. $T3_WORKTREE_FORCE vaut 1 lorsque les modifications locales peuvent être abandonnées.",
+  "202b6fab85ca50bb": "Réinitialiser la commande de suppression de worktree",
+  "28b534132c1603ca": "Commande d’ajout de worktree",
+  "a9bc34c90dc7f7e7": "commande personnalisée script créer worktree jj jujutsu workspace jjw copie sur écriture copy on write",
+  "b50e0bf663d5ccca": "Commande de suppression de worktree",
+  "8b9d08279642e79d": "commande personnalisée script supprimer worktree jj jujutsu workspace forget jjw"
 }

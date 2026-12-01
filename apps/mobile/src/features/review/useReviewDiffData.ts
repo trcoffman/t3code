@@ -168,6 +168,7 @@ export function useReviewDiffData(input: {
   const selectedSectionId = selectedSection?.id ?? null;
   const source = selectedSection?.source;
   const lazySource = source?.truncated && source.files ? source : null;
+  const revset = selectedSection?.revset;
   const sectionDiff: ReviewParsedDiff = lazySource
     ? { kind: "empty" }
     : getCachedReviewParsedDiff({
@@ -222,15 +223,21 @@ export function useReviewDiffData(input: {
             input: {
               cacheKey: scope,
               // Newer preview revisions refresh patches read under an older one.
-              preview: { cwd, sourceKind: lazySource.kind },
+              preview:
+                revset !== undefined
+                  ? { cwd, revset }
+                  : lazySource.kind === "revset"
+                    ? { cwd }
+                    : { cwd, sourceKind: lazySource.kind },
               request: {
                 cwd,
+                ...(revset !== undefined ? { revset } : {}),
                 ...(lazySource.baseRef ? { baseRef: lazySource.baseRef } : {}),
                 ...(lazySource.mergeBase ? { mergeBase: lazySource.mergeBase } : {}),
               },
             },
           }),
-    [environmentId, cwd, lazySource, scope],
+    [environmentId, cwd, lazySource, scope, revset],
   );
   const queries = useMemo(
     () =>

@@ -2783,6 +2783,7 @@ export function threadShellFromProjection(
       ? {}
       : { toolOverrides: projection.thread.toolOverrides }),
     lastResultAt: projection.thread.lastResultAt ?? null,
+    ...(projection.thread.vcsScope == null ? {} : { vcsScope: projection.thread.vcsScope }),
     lastVisitedAt: projection.thread.lastVisitedAt,
     opens: projection.thread.opens ?? null,
     titleRegeneration: projection.thread.titleRegeneration ?? null,
@@ -3067,6 +3068,7 @@ function shellFromState(input: {
       ? {}
       : { toolOverrides: input.state.thread.toolOverrides }),
     lastResultAt: input.state.thread.lastResultAt ?? null,
+    ...(input.state.thread.vcsScope == null ? {} : { vcsScope: input.state.thread.vcsScope }),
     lastVisitedAt: input.state.thread.lastVisitedAt,
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,

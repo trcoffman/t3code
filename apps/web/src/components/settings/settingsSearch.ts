@@ -1076,6 +1076,22 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "worktree-add-command",
+    title: msg("Worktree add command"),
+    to: "/settings/worktrees",
+    scope: "project-defaults",
+    searchTerms: [
+      msg("custom command script create worktree jj jujutsu workspace jjw copy on write"),
+    ],
+  },
+  {
+    id: "worktree-remove-command",
+    title: msg("Worktree remove command"),
+    to: "/settings/worktrees",
+    scope: "project-defaults",
+    searchTerms: [msg("custom command script delete worktree jj jujutsu workspace forget jjw")],
+  },
+  {
     id: "add-project-starts-in",
     title: msg("Add project starts in"),
     to: "/settings/threads",

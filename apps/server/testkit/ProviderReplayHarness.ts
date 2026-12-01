@@ -34,6 +34,7 @@ import * as ProviderInstanceRegistry from "../src/provider/ProviderInstanceRegis
 import * as ServerSettings from "../src/serverSettings.ts";
 import * as SourceControlProviderRegistry from "../src/sourceControl/SourceControlProviderRegistry.ts";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
+import * as JjProcessTestkit from "../src/vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import {
@@ -419,6 +420,7 @@ export function layerWithRegistry<Error>(
     Layer.provideMerge(layerLeaves),
     Layer.provide(
       CheckpointStore.layer.pipe(
+        Layer.provide(JjProcessTestkit.layerUnused),
         Layer.provide(VcsDriverRegistry.layer),
         Layer.provide(VcsProcess.layer),
       ),

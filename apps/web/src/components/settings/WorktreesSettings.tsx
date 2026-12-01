@@ -4,6 +4,7 @@ import { useGT } from "gt-react";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { BranchNamingSettings } from "./BranchNamingSettings";
 import { WorktreeSubmodulesRow } from "./ProjectDefaultsSettings";
+import { WorktreeCommandsSettings } from "./WorktreeCommandsSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -68,8 +69,15 @@ export function WorktreesSettingsPanel() {
       >
         {!isProjectScope && <WorktreesDirectoryRow />}
         <StartFromRemoteRow />
-        <AdvancedSettings targetIds={[searchableSetting("worktree-submodules").id]}>
+        <AdvancedSettings
+          targetIds={[
+            searchableSetting("worktree-submodules").id,
+            searchableSetting("worktree-add-command").id,
+            searchableSetting("worktree-remove-command").id,
+          ]}
+        >
           <WorktreeSubmodulesRow />
+          <WorktreeCommandsSettings />
         </AdvancedSettings>
       </SettingsSection>
       <SettingsSection id="worktree-branches" title={gt`Branches`}>

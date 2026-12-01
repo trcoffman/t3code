@@ -1233,6 +1233,8 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "defaultThreadEnvMode",
   "newWorktreesStartFromOrigin",
   "worktreeSubmodules",
+  "worktreeAddCommand",
+  "worktreeRemoveCommand",
   "defaultAutoPull",
   "defaultProjectScripts",
   "enableAgentBrowserAccess",
@@ -1273,6 +1275,8 @@ export const ProjectSettingsOverrides = Schema.Struct({
   defaultThreadEnvMode: Schema.optionalKey(ThreadEnvMode),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: ForwardCompatibleOptional(WorktreeSubmodules),
+  worktreeAddCommand: Schema.optionalKey(TrimmedString),
+  worktreeRemoveCommand: Schema.optionalKey(TrimmedString),
   defaultAutoPull: Schema.optionalKey(Schema.Boolean),
   defaultProjectScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
@@ -1604,6 +1608,10 @@ export const ServerSettings = Schema.Struct({
   worktreeSubmodules: ForwardCompatibleNullable(WorktreeSubmodules).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  /** Shell command that replaces `git worktree add`; empty uses the built-in one. */
+  worktreeAddCommand: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** Shell command that replaces worktree removal; empty uses the built-in one. */
+  worktreeRemoveCommand: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   addProjectBaseDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** Clones default to `<addProjectBaseDirectory>/<host>/<owner>/<repo>`, like ghq. */
   ghqCloneLayout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -2025,6 +2033,8 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: Schema.optionalKey(Schema.NullOr(WorktreeSubmodules)),
+  worktreeAddCommand: Schema.optionalKey(TrimmedString),
+  worktreeRemoveCommand: Schema.optionalKey(TrimmedString),
   addProjectBaseDirectory: Schema.optionalKey(TrimmedString),
   ghqCloneLayout: Schema.optionalKey(Schema.Boolean),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),
@@ -2092,13 +2102,21 @@ export const ClientServerSettingsPatch = ServerSettingsPatch.mapFields(
   Struct.omit(["defaultTheme", "defaultThemeSetAt", "defaultAppearance", "defaultAppearanceSetAt"]),
 );
 
-/** The host runs saved project scripts, some without anyone asking: on worktree creation and on settle. */
-function carriesProjectScripts(patch: ServerSettingsPatch): boolean {
+/**
+ * The host runs saved project scripts and worktree commands, some without anyone asking: on
+ * worktree creation, removal and settle.
+ */
+function carriesHostCommands(patch: ServerSettingsPatch): boolean {
   return (
     patch.defaultProjectScripts !== undefined ||
+    patch.worktreeAddCommand !== undefined ||
+    patch.worktreeRemoveCommand !== undefined ||
     Object.values(patch.projectScriptOverrides ?? {}).some((scripts) => scripts !== null) ||
     Object.values(patch.projectSettingsOverrides ?? {}).some(
-      (overrides) => overrides?.defaultProjectScripts !== undefined,
+      (overrides) =>
+        overrides?.defaultProjectScripts !== undefined ||
+        overrides?.worktreeAddCommand !== undefined ||
+        overrides?.worktreeRemoveCommand !== undefined,
     )
   );
 }
@@ -2146,7 +2164,7 @@ export function requiredScopesForServerSettingsPatch(
     ...(changesProviders ? [AuthProvidersManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
-    ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
+    ...(carriesHostCommands(patch) ? [AuthOrchestrationOperateScope] : []),
   ];
 }
 

@@ -631,3 +631,4 @@ export async function readRefExists<E>(
   } while (cursor !== undefined);
   return false;
 }
+export * from "./threadRevset.ts";

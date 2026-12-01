@@ -30,6 +30,7 @@ import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as JjProcessTestkit from "../vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import type * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
@@ -698,6 +699,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         ),
       ).pipe(Layer.provide(VcsProcess.layer), Layer.provide(layerNode));
       const layerCheckpointStore = Layer.fresh(CheckpointStore.layer).pipe(
+        Layer.provide(JjProcessTestkit.layerUnused),
         Layer.provide(Layer.fresh(VcsDriverRegistry.layer).pipe(Layer.provide(layerVcsProcess))),
         Layer.provide(layerNode),
       );

@@ -32,6 +32,7 @@ import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "../vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
@@ -197,6 +198,7 @@ const makeRealGitRollbackLayer = (options: {
     Layer.provide(NodeServices.layer),
   );
   const checkpointStoreLayer = Layer.fresh(CheckpointStore.layer).pipe(
+    Layer.provide(JjProcessTestkit.layerUnused),
     Layer.provide(vcsLayer),
     Layer.provide(Layer.merge(NodeCrypto.layer, NodeServices.layer)),
   );

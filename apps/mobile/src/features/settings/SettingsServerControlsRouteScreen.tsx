@@ -25,6 +25,7 @@ import {
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { BranchNamingSettings } from "./components/BranchNamingSettings";
+import { WorktreeCommandsSettings } from "./components/WorktreeCommandsSettings";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
@@ -71,6 +72,8 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "branchNamingMode",
     "branchNamePrefix",
     "branchNameInstructions",
+    "worktreeAddCommand",
+    "worktreeRemoveCommand",
   ],
   maintenance: ["continueThreadsAfterServerUpdate"],
 };
@@ -509,6 +512,16 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     mode: disabledFor("branchNamingMode"),
                     prefix: disabledFor("branchNamePrefix"),
                     instructions: disabledFor("branchNameInstructions"),
+                  }}
+                  onChange={write}
+                />
+                <WorktreeCommandsSettings
+                  key={`commands:${targetsKey}`}
+                  add={uniform("worktreeAddCommand")}
+                  remove={uniform("worktreeRemoveCommand")}
+                  disabled={{
+                    add: disabledFor("worktreeAddCommand"),
+                    remove: disabledFor("worktreeRemoveCommand"),
                   }}
                   onChange={write}
                 />

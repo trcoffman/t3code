@@ -10,6 +10,10 @@ In **Settings → Worktrees**, choose branch naming, submodule depth and the loc
 
 For sparse checkout set `worktreeSparsePatternsPath` in `t3.json` to a repo-relative file of non-cone Git patterns (Git 2.35+). Select **Skip** for submodules to avoid initializing excluded ones. See [multi-repo projects](./multi-repo-projects.md).
 
+In a colocated Jujutsu repository (`.jj` beside `.git`), each new worktree is a jj workspace made with `jj workspace add`, and its branch is a bookmark on the workspace's working-copy commit. Removing the worktree runs `jj workspace forget` first, so its files stay recorded in jj.
+
+**Worktree commands** (under Advanced) replace how worktrees are made and removed with your own shell commands, such as [jjCoW](https://github.com/Cyberistic/jjCoW)'s copy-on-write workspaces. Commands run in the project folder with `$T3_WORKTREE_PATH`, `$T3_WORKTREE_NAME`, `$T3_WORKTREE_REF` and, on removal, `$T3_WORKTREE_FORCE` set. An add command that places the worktree elsewhere prints its folder as the last line of output; in a jj repository, naming the workspace `$T3_WORKTREE_NAME` is enough. For jjCoW: add `jjw create "$T3_WORKTREE_NAME" -b "$T3_WORKTREE_REF"`, remove `jjw delete "$T3_WORKTREE_NAME" -f -k`.
+
 ### Storage cleanup
 
 **Settings → Worktrees → Cleanup** is off by default. Choose inactivity, settlement or merge rules. **Settings → Maintenance → Cleanup → Delete now** runs them immediately. Active sessions and shared worktrees are protected.

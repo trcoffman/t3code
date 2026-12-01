@@ -1,7 +1,9 @@
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
@@ -32,6 +34,23 @@ const layerGitWorkflow = (platformLayer: Layer.Layer<never> = Layer.empty) =>
     Layer.provideMerge(platformLayer),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
+
+const makeJjCheckout = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const driver = yield* GitVcsDriver.GitVcsDriver;
+  const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-jj-checkout-" });
+  for (const args of [
+    ["init", "-b", "main"],
+    ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init"],
+  ]) {
+    yield* driver.execute({ operation: "test.setupRepo", cwd, args });
+  }
+  yield* fileSystem.makeDirectory(`${cwd}/.jj/repo`, { recursive: true });
+  return cwd;
+});
+
+const refusedCall = <A, E>(exit: Exit.Exit<A, E>) =>
+  Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : "nothing refused";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowService", (it) => {
   it.effect("finds a name among the refs of every namespace", () =>
@@ -186,5 +205,49 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           Effect.provide(layerGitWorkflow(onWslDrive)),
         );
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("hands a colocated jj checkout's Git actions to jj, never to Git", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeJjCheckout;
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const exit = yield* Effect.exit(
+        workflow.runStackedAction({ actionId: "a", cwd, action: "push" }),
+      );
+      assert.include(refusedCall(exit), "runJjStackedAction");
+    }).pipe(Effect.scoped, Effect.provide(layerGitWorkflow())),
+  );
+
+  it.effect("switches and creates branches in a colocated jj checkout with jj, never Git", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeJjCheckout;
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      yield* driver.execute({
+        operation: "test.setupRepo",
+        cwd,
+        args: ["branch", "voice-control"],
+      });
+
+      const switched = yield* Effect.exit(workflow.switchRef({ cwd, refName: "voice-control" }));
+      const created = yield* Effect.exit(
+        workflow.createRef({ cwd, refName: "t3/new", switchRef: true }),
+      );
+      const head = yield* driver.execute({
+        operation: "test.readHead",
+        cwd,
+        args: ["branch", "--show-current"],
+      });
+      const branches = yield* driver.execute({
+        operation: "test.listBranches",
+        cwd,
+        args: ["branch", "--list", "t3/new"],
+      });
+
+      assert.include(refusedCall(switched), "switchJjRef");
+      assert.include(refusedCall(created), "createJjRef");
+      assert.strictEqual(head.stdout.trim(), "main");
+      assert.strictEqual(branches.stdout.trim(), "");
+    }).pipe(Effect.scoped, Effect.provide(layerGitWorkflow())),
   );
 });

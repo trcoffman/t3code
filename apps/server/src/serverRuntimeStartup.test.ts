@@ -79,6 +79,7 @@ import * as SourceControlProviderRegistry from "./sourceControl/SourceControlPro
 import { layerTestAnalytics } from "../testkit/AnalyticsFixtures.ts";
 import * as TextGeneration from "./textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "./vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
 import { ThreadWorktreeRestore } from "./workspace/restoreMissingWorktree.ts";
@@ -311,6 +312,7 @@ const layerStartupDependencies = (options: {
           }),
         ),
         CheckpointStore.layer.pipe(
+          Layer.provide(JjProcessTestkit.layerUnused),
           Layer.provide(Layer.merge(layerStubVcsDriverRegistry, layerUnusedVcsProcess)),
         ),
         ProviderTurnStartServiceTestkit.layer,
@@ -673,6 +675,7 @@ it.effect("automatic pull backs off failing checkouts and paces slow ones", () =
         git,
         layerStubVcsDriverRegistry,
         FileSystem.layerNoop({ realPath: Effect.succeed }),
+        Path.layer,
       ]),
     );
     const projects = ["/slow", "/fast"].map((workspaceRoot) => ({
@@ -755,6 +758,7 @@ it.effect("automatic pull backs off a project folder that is gone or not a repos
         git,
         layerStubVcsDriverRegistry,
         FileSystem.layerNoop({ realPath: Effect.succeed }),
+        Path.layer,
       ]),
     );
     const pacing: ServerRuntimeStartup.AutoPullPacing = {
@@ -819,6 +823,7 @@ it.effect("automatic pull only updates enabled, behind, clean default-branch che
         git,
         layerStubVcsDriverRegistry,
         FileSystem.layerNoop({ realPath: Effect.succeed }),
+        Path.layer,
       ]),
     );
     const project = (workspaceRoot: string) => ({

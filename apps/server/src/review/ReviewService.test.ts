@@ -13,6 +13,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "../vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
@@ -130,6 +131,7 @@ function layer(input: {
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
     ),
+    Layer.provide(JjProcessTestkit.layerUnused),
     Layer.provide(gitDriver),
     Layer.provide(
       ServerSettings.ServerSettingsService.layerTest({

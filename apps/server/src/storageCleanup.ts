@@ -70,6 +70,8 @@ import {
   removeLinkedWorktree,
   WORKTREE_REMOVE_TIMEOUT_MS,
 } from "./vcs/worktreeRemoval.ts";
+import { isJjWorkspaceFolder } from "./vcs/jjColocation.ts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -563,6 +565,14 @@ const make = Effect.gen(function* () {
         );
         for (const result of inspected) {
           if (result === null) return yield* incomplete("symlinked_directory");
+          // Even at the root: a jj repository holds its operation log and descriptions there.
+          if (inspectRepositories && result.names.some((name) => name.toLowerCase() === ".jj")) {
+            yield* Effect.annotateCurrentSpan({
+              "storage_cleanup.keep_cause": "jujutsu_repository",
+              "storage_cleanup.nested_repository": path.relative(root, result.target),
+            });
+            return { bytes: null, reason: "contains a Jujutsu repository" };
+          }
           if (inspectRepositories && isNestedRepository(result.target, result.names)) {
             const names = yield* Effect.filter(result.names, (name) =>
               name.toLowerCase() === ".git"
@@ -2439,16 +2449,29 @@ const make = Effect.gen(function* () {
             }
             const repository = yield* worktreeRepository(worktreePath);
             const adminDir = yield* worktreeAdminDir(worktreePath);
-            yield* removeLinkedWorktree({
-              operation: "StorageCleanup.cleanupGit",
-              cwd: repository,
-              worktreePath,
-              // Git requires force for submodules; recursive checks above cannot make removal atomic.
-              force: submodules.force,
-              allowUntracked: settings.worktreeKeepWhen === "tracked-changes",
-              execute: git.execute,
-              run: cleanupGit,
-            }).pipe(Effect.tapError(() => noteLeftover(adminDir, entry)));
+            // jj must forget its workspaces, and a project's remove command replaces Git's removal.
+            const removedByGitManager =
+              (yield* isJjWorkspaceFolder(worktreePath)) ||
+              resolveProjectSettings(yield* settingsService.getSettings, thread.projectId).settings
+                .worktreeRemoveCommand !== "";
+            yield* (
+              removedByGitManager
+                ? gitManager.removeWorktree({
+                    cwd: project.workspaceRoot,
+                    path: worktreePath,
+                    force: submodules.force,
+                  })
+                : removeLinkedWorktree({
+                    operation: "StorageCleanup.cleanupGit",
+                    cwd: repository,
+                    worktreePath,
+                    // Git requires force for submodules; recursive checks above cannot make removal atomic.
+                    force: submodules.force,
+                    allowUntracked: settings.worktreeKeepWhen === "tracked-changes",
+                    execute: git.execute,
+                    run: cleanupGit,
+                  })
+            ).pipe(Effect.tapError(() => noteLeftover(adminDir, entry)));
             entries.push({ ...entry, outcome: "removed", reason: sentence(removalReason), bytes });
             yield* gitManager.invalidateStatus(project.workspaceRoot);
             // Preserve branch/path so ProviderTurnStartService can recreate the checkout on resume.

@@ -43,6 +43,7 @@ import {
 } from "../../testkit/CheckpointFixtures.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as JjProcessTestkit from "../vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as CheckpointDiffQuery from "./CheckpointDiffQuery.ts";
@@ -280,6 +281,7 @@ it.effect.each([
 it.effect("shares the turn and full-thread diff budget across real Git batches", () => {
   const layerVcsProcess = VcsProcess.layer.pipe(Layer.provide(NodeServices.layer));
   const layerStore = Layer.fresh(CheckpointStore.layer).pipe(
+    Layer.provide(JjProcessTestkit.layerUnused),
     Layer.provide(Layer.fresh(VcsDriverRegistry.layer).pipe(Layer.provide(layerVcsProcess))),
     Layer.provide(Layer.merge(NodeCrypto.layer, NodeServices.layer)),
   );

@@ -29,6 +29,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "../vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
@@ -163,7 +164,10 @@ const layerRuntime = (dbPath: string) => {
     Layer.provide(layerServerConfig),
     Layer.provide(layerPlatform),
   );
-  const layerCheckpointStore = CheckpointStore.layer.pipe(Layer.provide(layerVcs));
+  const layerCheckpointStore = CheckpointStore.layer.pipe(
+    Layer.provide(JjProcessTestkit.layerUnused),
+    Layer.provide(layerVcs),
+  );
   return Layer.mergeAll(
     RuntimeLayer.layer.pipe(Layer.provide(RuntimeLayer.layerProjectService)),
     RuntimeLayer.layerProjectService,

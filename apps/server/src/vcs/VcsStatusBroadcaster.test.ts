@@ -148,6 +148,11 @@ function makeTestGitManager(
     preparePullRequestThread: () => unimplemented("preparePullRequestThread"),
     runStackedAction: () => unimplemented("runStackedAction"),
     createPullRequest: () => unimplemented("createPullRequest"),
+    runJjStackedAction: () => unimplemented("runJjStackedAction"),
+    createJjRef: () => unimplemented("createJjRef"),
+    switchJjRef: () => unimplemented("switchJjRef"),
+    removeWorktree: () => unimplemented("removeWorktree"),
+    renameBranch: () => unimplemented("renameBranch"),
     subscribePullRequestStateChanges: Effect.succeed(Stream.empty),
     ...overrides,
   });

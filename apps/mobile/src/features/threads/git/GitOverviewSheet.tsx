@@ -1,6 +1,7 @@
 import * as Dialog from "../../../components/ui/Dialog";
 import { useOpenPullRequest } from "../../../native/useOpenPullRequest";
 import {
+  checkoutRefLabel,
   type GitActionRequestInput,
   buildMenuItems,
   getGitActionDisabledReason,
@@ -9,7 +10,6 @@ import {
 import type { ThreadRepositorySection } from "@t3tools/client-runtime/state/thread-repositories";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
 import { changeRequestTermKind } from "../../../lib/changeRequestTerm";
 import {
   CommonActions,
@@ -151,12 +151,13 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
           ((taskFolder === null ? null : selectedThread?.branch) ??
           selectedThreadProject?.title ??
           gt`Repositories`)
-        : (resolveCheckoutBranch(gitStatus.data, selectedThread?.branch ?? null) ??
-          gt`Detached HEAD`);
+        : ((gitStatus.data?.isRepo
+            ? checkoutRefLabel(gitStatus.data, selectedThread?.vcsScope?.revset)
+            : (selectedThread?.branch ?? null)) ?? gt`Detached HEAD`);
   const currentStatusSummary =
     repository !== undefined
       ? gitStatus.data?.isRepo
-        ? `${gitStatus.data.refName ?? gt`Detached HEAD`} · ${statusSummary(gitStatus.data, m)}`
+        ? `${checkoutRefLabel(gitStatus.data, selectedThread?.vcsScope?.revset) ?? gt`Detached HEAD`} · ${statusSummary(gitStatus.data, m)}`
         : statusSummary(gitStatus.data, m)
       : taskFolder !== null && trackedRepositoryCount > 0
         ? gt`${plural(

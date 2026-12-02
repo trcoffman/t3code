@@ -77,6 +77,7 @@ import { PreviewToolkit } from "./toolkits/preview/tools.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
+import * as JjProcessTestkit from "../vcs/JjProcess.testkit.ts";
 
 const environmentId = EnvironmentId.make("environment-mcp-test");
 const environmentDescriptor = descriptorOf(environmentId, "MCP HTTP server test");
@@ -135,7 +136,10 @@ const makeLayerPullRequestsSupport = (
       }),
     ),
   ).pipe(Layer.provide(layerPullRequests));
-  const layerGitManager = GitManager.layer.pipe(Layer.provide(layerPullRequestsOverride));
+  const layerGitManager = GitManager.layer.pipe(
+    Layer.provide(layerPullRequestsOverride),
+    Layer.provide(JjProcessTestkit.layerUnused),
+  );
   return Layer.mergeAll(
     layerPullRequestsOverride,
     PullRequestReviewGuideService.layer.pipe(

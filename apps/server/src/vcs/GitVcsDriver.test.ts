@@ -29,6 +29,7 @@ import * as ProcessLauncher from "../process/ProcessLauncher.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import type * as VcsDriver from "./VcsDriver.ts";
+import * as JjProcess from "./JjProcess.ts";
 import * as VcsDriverRegistry from "./VcsDriverRegistry.ts";
 import * as VcsProcess from "./VcsProcess.ts";
 import { runVcsDriverContractSuite } from "./testing/VcsDriverContractHarness.ts";
@@ -65,6 +66,7 @@ const makeCaptureStore = Effect.fn("test.makeCaptureStore")(function* (
   if (repository === null) return yield* Effect.die("Expected a test Git repository");
   const handle = { kind: repository.kind, repository, driver };
   return yield* CheckpointStore.make.pipe(
+    Effect.provide(Layer.mock(JjProcess.JjProcess)({})),
     Effect.provideService(VcsDriverRegistry.VcsDriverRegistry, {
       get: () => Effect.succeed(driver),
       detect: () => Effect.succeed(handle),

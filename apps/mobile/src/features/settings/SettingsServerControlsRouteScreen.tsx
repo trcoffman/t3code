@@ -39,6 +39,7 @@ import {
 } from "../threads/thread-settings-options";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
+import { WorktreeCommandsSettings } from "./components/WorktreeCommandsSettings";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
@@ -124,6 +125,8 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "branchNamingMode",
     "branchNamePrefix",
     "branchNameInstructions",
+    "worktreeAddCommand",
+    "worktreeRemoveCommand",
   ],
   maintenance: ["continueThreadsAfterServerUpdate"],
 };
@@ -851,6 +854,16 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   managed={managed}
                   write={write}
                   onInherit={() => void write({ worktreeCleanup: null })}
+                />
+                <WorktreeCommandsSettings
+                  key={`commands:${targetsKey}`}
+                  add={uniform("worktreeAddCommand")}
+                  remove={uniform("worktreeRemoveCommand")}
+                  disabled={{
+                    add: disabledFor("worktreeAddCommand"),
+                    remove: disabledFor("worktreeRemoveCommand"),
+                  }}
+                  onChange={write}
                 />
               </>
             ) : null}

@@ -51,6 +51,7 @@ On web or desktop open **Diff** in the right panel. In the source picker choose 
 
 Use **Git actions** to commit, push and open a PR. In **Pull requests**, draft comments stay local until submitted. **Load new commits** before submitting or merging if the branch changed. On mobile choose **Work on PR** to start a worktree on that branch.
 
+- In a colocated Jujutsu repository, Git actions push a bookmark with `jj git push` instead of committing, since jj already records your work. T3 Code pushes the bookmark at the head of the thread's jj revset, or else the nearest bookmark below the working copy, which in a thread's own jj workspace is the thread's branch. A bookmark on a commit with no description gets a generated one first, because jj won't push it otherwise. A pull request merges into the nearest bookmark below the thread's revset, so a stack like `feature-a..feature-b` targets `feature-a`; with no bookmark there, it uses the same base as for Git. To push to a fork, set `git.push` in your jj config to its remote.
 - Enable **Settings → Source control & issues → Review guides**, then **Guide → Write guide** for a Claude or Codex walkthrough. Use **Rewrite guide** after pushes.
 - To route PRs through another machine signed into the same account, enable **Settings → Environments → Pull request sharing** (**Pull request routing** on mobile) on both. Grant **Read and act** only to machines you control.
 

@@ -51,6 +51,9 @@ vi.mock("../../state/preferences", () => ({
 }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
 vi.mock("./components/IssueTrackerList", () => ({ IssueTrackerList: () => null }));
+vi.mock("./components/WorktreeCommandsSettings", () => ({
+  WorktreeCommandsSettings: () => null,
+}));
 vi.mock("./components/SourceControlAccounts", () => ({ ProjectAccountSection: () => null }));
 vi.mock("./components/VersionControlSection", () => ({ VersionControlSection: () => null }));
 vi.mock("./components/SourceControlProviderList", () => ({

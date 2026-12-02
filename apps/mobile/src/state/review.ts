@@ -33,7 +33,7 @@ export const reviewEnvironment = createReviewEnvironmentAtoms(connectionAtomRunt
         target.input.cwd,
         target.input.ignoreWhitespace === true,
       );
-      const kind = target.input.sourceKind;
+      const kind = target.input.sourceKind ?? (target.input.revset ? "revset" : undefined);
       registry.set(
         atom,
         kind === undefined

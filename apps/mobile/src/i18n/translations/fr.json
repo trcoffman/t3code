@@ -14147,5 +14147,24 @@
   ],
   "7a101aceb8045610": [
     ["count", "plural", { "one": [["count"], " en cours"], "other": [["count"], " en cours"] }]
-  ]
+  ],
+  "95a7984d464b77af": "Jujutsu enregistre votre travail au fil de l’eau, il n’y a donc rien à committer.",
+  "8575122af5ae3b9d": "Créez un bookmark jj pour pousser.",
+  "8afd57466882d2e3": "Choisir le revset du fil",
+  "6e3b7cbcf992bd6e": "Copie de travail",
+  "79a442ef1268d61b": "Revset",
+  "cfc489ebe3fec93c": "Choisir un revset...",
+  "4c1a65c3e0814d08": "Modifier le revset...",
+  "af0e15143c549f5b": "Demander à l'agent de choisir un revset",
+  "7f5833a2ad0bb161": "Revset",
+  "ec72af166cb107d4": "Saisissez un revset qui ne commence pas par un tiret.",
+  "a12d6f6d763e117e": "Revset du fil",
+  "7a463c45869d668c": "Les révisions jj qui contiennent le travail de ce fil. Laissez vide pour effacer le revset.",
+  "bc462e9e759a690e": "Enregistrer",
+  "6f09353720dc0064": "Intégrée",
+  "5e50f31f2a41a1e1": "Commandes de worktree",
+  "28b534132c1603ca": "Commande d’ajout de worktree",
+  "83f8b7615d750980": "S’exécute dans le dossier du projet à la place de git worktree add, ou de jj workspace add dans un dépôt jj. $T3_WORKTREE_PATH, $T3_WORKTREE_NAME et $T3_WORKTREE_REF indiquent où et quoi extraire. Affichez le dossier sur la dernière ligne si la commande choisit le sien.",
+  "b50e0bf663d5ccca": "Commande de suppression de worktree",
+  "408a3976ee2c2752": "S’exécute dans le dossier du projet pour supprimer le worktree situé à $T3_WORKTREE_PATH, nommé $T3_WORKTREE_NAME. $T3_WORKTREE_FORCE vaut 1 lorsque les modifications locales peuvent être abandonnées."
 }

@@ -33,6 +33,7 @@ import { trimAsciiWhitespace } from "@t3tools/contracts";
 import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import { makeJjColocationProbe } from "../vcs/jjColocation.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 
 export class GitWorkflowService extends Context.Service<
@@ -197,6 +198,7 @@ export const make = Effect.gen(function* () {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const gitManager = yield* GitManager.GitManager;
   const fileSystem = yield* FileSystem.FileSystem;
+  const isJjColocated = yield* makeJjColocationProbe;
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
@@ -425,14 +427,19 @@ export const make = Effect.gen(function* () {
         Effect.andThen(git.pullCurrentBranch(cwd)),
       );
     }),
-    runStackedAction: Effect.fn("GitWorkflowService.runStackedAction")(function (input, options) {
-      return ensureGit("GitWorkflowService.runStackedAction", input.cwd).pipe(
-        Effect.flatMap((handle) =>
-          withCheckoutLease(
-            handle.repository.rootPath,
-            gitManager.runStackedAction(input, options),
-          ),
-        ),
+    runStackedAction: Effect.fn("GitWorkflowService.runStackedAction")(function* (input, options) {
+      const handle = yield* ensureGit("GitWorkflowService.runStackedAction", input.cwd);
+      // A Git commit on jj's detached HEAD comes back as a duplicate of the working-copy change,
+      // so a jj checkout pushes its bookmark with jj instead.
+      if (yield* isJjColocated(handle.repository.rootPath)) {
+        return yield* withCheckoutLease(
+          handle.repository.rootPath,
+          gitManager.runJjStackedAction(input, options),
+        );
+      }
+      return yield* withCheckoutLease(
+        handle.repository.rootPath,
+        gitManager.runStackedAction(input, options),
       );
     }),
     resolvePullRequest: routeGitManager(
@@ -522,7 +529,7 @@ export const make = Effect.gen(function* () {
     ),
     removeWorktree: Effect.fn("GitWorkflowService.removeWorktree")(function (input) {
       return ensureGitCommand("GitWorkflowService.removeWorktree", input.cwd).pipe(
-        Effect.andThen(git.removeWorktree(input)),
+        Effect.andThen(gitManager.removeWorktree(input)),
       );
     }),
     pruneWorktrees: Effect.fn("GitWorkflowService.pruneWorktrees")(function (input) {
@@ -553,7 +560,7 @@ export const make = Effect.gen(function* () {
     }),
     renameBranch: Effect.fn("GitWorkflowService.renameBranch")(function (input) {
       return ensureGit("GitWorkflowService.renameBranch", input.cwd).pipe(
-        Effect.andThen(git.renameBranch(input)),
+        Effect.andThen(gitManager.renameBranch(input)),
       );
     }),
   });

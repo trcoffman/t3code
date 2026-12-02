@@ -563,3 +563,5 @@ export function createWorktreeWhileTyping(
   const target = { environmentId: project.environmentId, input };
   void runAtomCommand(registry, vcs.createWorktreeAhead, target, { reportFailure: false });
 }
+
+export * from "./threadRevset.ts";

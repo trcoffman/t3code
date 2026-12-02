@@ -161,6 +161,7 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly regenerateTitle?: boolean;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly expectedBranch?: string | null | undefined;
+  readonly vcsScope?: import("@t3tools/contracts/vcs").ThreadVcsScope | null;
   readonly expectedEmpty?: boolean;
 }
 
@@ -812,6 +813,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       input.worktreePath !== undefined ||
       input.regenerateTitle !== undefined ||
       input.linkedPullRequest !== undefined ||
+      input.vcsScope !== undefined ||
       input.limitRecovery !== undefined
     ) {
       result = yield* dispatch({
@@ -828,6 +830,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
         ...(input.linkedPullRequest === undefined
           ? {}
           : { linkedPullRequest: input.linkedPullRequest }),
+        ...(input.vcsScope === undefined ? {} : { vcsScope: input.vcsScope }),
       });
     }
     if (input.modelSelection !== undefined) {

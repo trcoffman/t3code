@@ -56,6 +56,7 @@ import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
+import { ThreadVcsScope } from "./vcs.ts";
 import {
   OrchestrationSearchThreadsInput,
   OrchestrationSearchThreadsResult,
@@ -654,6 +655,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
+  /** The revisions this thread's work lives in, for its Changes view. Absent or null: none chosen. */
+  vcsScope: Schema.optional(Schema.NullOr(ThreadVcsScope)),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2773,6 +2776,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
+  /** The revisions this thread's work lives in, for its Changes view. Absent or null: none chosen. */
+  vcsScope: Schema.optional(Schema.NullOr(ThreadVcsScope)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
@@ -2799,6 +2804,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   interactionMode: Schema.optionalKey(OrchestrationV2ThreadShell.fields.interactionMode),
   branch: Schema.optionalKey(OrchestrationV2ThreadShell.fields.branch),
   worktreePath: Schema.optionalKey(OrchestrationV2ThreadShell.fields.worktreePath),
+  vcsScope: OrchestrationV2ThreadShell.fields.vcsScope,
   linkedPullRequest: OrchestrationV2ThreadShell.fields.linkedPullRequest,
   pullRequests: OrchestrationV2ThreadShell.fields.pullRequests,
   branchPullRequest: OrchestrationV2ThreadShell.fields.branchPullRequest,
@@ -3717,6 +3723,8 @@ export const OrchestrationV2Command = Schema.Union([
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
+    /** Choose (object) or clear (null) the thread's revisions; absent leaves them unchanged. */
+    vcsScope: Schema.optional(Schema.NullOr(ThreadVcsScope)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),

@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as ServerConfig from "../config.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
+import * as GitWorkflowServiceTestkit from "./GitWorkflowService.testkit.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 
@@ -47,6 +48,64 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           ),
           Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
         ),
+      ),
+    ),
+  );
+
+  it.effect("hands a colocated jj checkout's Git actions to jj, never to Git", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-jj-stacked-" });
+      yield* fileSystem.makeDirectory(`${cwd}/.jj/repo`, { recursive: true });
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const result = yield* workflow.runStackedAction({ actionId: "a", cwd, action: "push" });
+      assert.strictEqual(result.push.branch, "pushed-with-jj");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        GitWorkflowServiceTestkit.layerOverCheckout({
+          gitManager: {
+            runStackedAction: () => Effect.die("ran a Git action in a jj checkout"),
+            runJjStackedAction: (input) =>
+              Effect.succeed({
+                action: input.action,
+                branch: { status: "skipped_not_requested" },
+                commit: { status: "skipped_not_requested" },
+                push: { status: "pushed", branch: "pushed-with-jj" },
+                pr: { status: "skipped_not_requested" },
+                toast: { title: "Pushed", cta: { kind: "none" } },
+              }),
+          },
+        }),
+      ),
+    ),
+  );
+
+  it.effect("switches and creates branches in a colocated jj checkout with jj, never Git", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-jj-refs-" });
+      yield* fileSystem.makeDirectory(`${cwd}/.jj/repo`, { recursive: true });
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+
+      const switched = yield* workflow.switchRef({ cwd, refName: "voice-control" });
+      const created = yield* workflow.createRef({ cwd, refName: "t3/new", switchRef: true });
+
+      assert.deepStrictEqual(switched, { refName: "jj:voice-control" });
+      assert.deepStrictEqual(created, { refName: "jj:t3/new" });
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        GitWorkflowServiceTestkit.layerOverCheckout({
+          gitManager: {
+            switchJjRef: (_cwd, refName) => Effect.succeed({ refName: `jj:${refName}` }),
+            createJjRef: (_cwd, refName) => Effect.succeed({ refName: `jj:${refName}` }),
+          },
+          gitDriver: {
+            switchRef: () => Effect.die("ran git checkout in a jj checkout"),
+            createRef: () => Effect.die("ran git branch in a jj checkout"),
+          },
+        }),
       ),
     ),
   );

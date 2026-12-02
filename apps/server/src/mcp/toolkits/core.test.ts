@@ -682,6 +682,58 @@ it.effect("a read-only client reads threads and is refused every write before it
   );
 });
 
+it.effect("reads a thread's revset for any reader and sets or clears it only for writers", () => {
+  const revsetThreadId = ThreadId.make("revset-thread");
+  const dispatched: Array<unknown> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const call = (
+      access: McpInvocationContext.McpClientCaller["access"],
+      args: Record<string, unknown>,
+    ) =>
+      server
+        .callTool({
+          name: "t3_thread_revset",
+          arguments: { threadId: revsetThreadId, ...args },
+        })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope(access)),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    const read = yield* call("read-only", {});
+    expect(read.structuredContent).toEqual({ threadId: revsetThreadId, revset: "trunk()..mine" });
+    expect(declaredFailure(yield* call("read-only", { revset: "@" }))).toMatchObject({
+      code: "capability_denied",
+    });
+    expect(dispatched).toEqual([]);
+
+    yield* call("full-access", { revset: "trunk()..theirs" });
+    yield* call("full-access", { revset: null });
+    expect(dispatched).toMatchObject([
+      { type: "thread.metadata.update", vcsScope: { kind: "jj", revset: "trunk()..theirs" } },
+      { type: "thread.metadata.update", vcsScope: null },
+    ]);
+  }).pipe(
+    Effect.provide(
+      layerThreadServer({
+        seedThreads: [
+          {
+            ...McpToolAccessTestkit.liveThreadShell(revsetThreadId, { activeRunId: null }),
+            vcsScope: { kind: "jj", revset: "trunk()..mine" },
+          },
+        ],
+        wrapThreads: (real) => ({
+          dispatch: (command) =>
+            Effect.sync(() => {
+              dispatched.push(command);
+            }).pipe(Effect.andThen(real.dispatch(command))),
+        }),
+      }),
+    ),
+  );
+});
+
 it.effect("only a full-access client may change a thread's own agent mode", () => {
   const agentThreadId = ThreadId.make("agent-thread");
   const picks: Array<unknown> = [];

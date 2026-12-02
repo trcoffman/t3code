@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ServerConfig from "../src/config.ts";
 import * as GitManager from "../src/git/GitManager.ts";
 import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "../src/vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProjectConfig from "../src/vcs/VcsProjectConfig.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
@@ -49,6 +50,8 @@ export const layerRealGit = GitWorkflow.layer.pipe(
   Layer.provide(GitManager.layer),
   Layer.provide(
     Layer.mergeAll(
+      // Its repositories are Git only, so nothing runs jj.
+      JjProcessTestkit.layerUnused,
       Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
         resolveLink: () => Effect.undefined,
         resolve: ({ cwd }) =>

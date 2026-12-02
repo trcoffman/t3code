@@ -71,6 +71,7 @@ import * as SourceControlRepositoryService from "../src/sourceControl/SourceCont
 import * as TerminalManager from "../src/terminal/Manager.ts";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "../src/vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../src/vcs/VcsProjectConfig.ts";
@@ -134,7 +135,7 @@ const layerVcsDerived = Layer.mergeAll(
 
 const layerProjectAndGit = Layer.mergeAll(
   GitWorkflow.layerGitOnly,
-  CheckpointStore.layer,
+  CheckpointStore.layer.pipe(Layer.provide(JjProcessTestkit.layerUnused)),
   ProjectEnrichmentService.layer,
   SourceControlProviderRegistry.layer,
   ProviderInstallationGate.layer,

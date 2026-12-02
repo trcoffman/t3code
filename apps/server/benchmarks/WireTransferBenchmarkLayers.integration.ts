@@ -110,6 +110,7 @@ import * as TerminalManager from "../src/terminal/Manager.ts";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
 import * as UsageLimitSources from "../src/usage/UsageLimitSources.ts";
 import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "../src/vcs/JjProcess.testkit.ts";
 import * as VcsAutomaticFetchInterval from "../src/vcs/VcsAutomaticFetchInterval.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
@@ -500,7 +501,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
   ).pipe(Layer.provideMerge(stageVcsAndSettings));
 
   const stageGitAndEnrichment = Layer.mergeAll(
-    CheckpointStore.layer,
+    CheckpointStore.layer.pipe(Layer.provide(JjProcessTestkit.layerUnused)),
     SourceControlProviderRegistry.layer,
     Layer.effect(
       GitWorkflowService.GitWorkflowService,
@@ -657,7 +658,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
           ),
         }),
       ),
-    ).pipe(Layer.provide(ReviewService.layer)),
+    ).pipe(Layer.provide(ReviewService.layer.pipe(Layer.provide(JjProcessTestkit.layerUnused)))),
     Layer.effect(
       ThreadManagementService.ThreadManagementService,
       Effect.gen(function* () {

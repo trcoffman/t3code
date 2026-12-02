@@ -4,6 +4,20 @@ import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 export const VcsDriverKind = Schema.Literals(["git", "jj", "unknown"]);
 export type VcsDriverKind = typeof VcsDriverKind.Type;
 
+/** A jj revset expression, passed to jj as one argument; never option-looking. */
+export const JjRevset = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(1_000),
+  Schema.isPattern(/^[^-]/),
+);
+export type JjRevset = typeof JjRevset.Type;
+
+/** The revisions a thread's work lives in, which its Changes view shows. */
+export const ThreadVcsScope = Schema.Struct({
+  kind: Schema.Literal("jj"),
+  revset: JjRevset,
+});
+export type ThreadVcsScope = typeof ThreadVcsScope.Type;
+
 export const VcsFreshnessSource = Schema.Literals([
   "live-local",
   "cached-local",
@@ -299,6 +313,17 @@ export class VcsCheckpointSizeLimitError extends Schema.TaggedError<VcsCheckpoin
 ) {
   override get message(): string {
     return `Skipped checkpoint capture: it would add ${this.observed} bytes of new data, over the limit of ${this.limit} bytes. Add large build or cache directories to .gitignore or .git/info/exclude.`;
+  }
+}
+
+/** A revset jj could not read or one diff cannot show; the person who typed it reads `detail`. */
+export class VcsRevsetError extends Schema.TaggedError<VcsRevsetError>()("VcsRevsetError", {
+  operation: Schema.String,
+  revset: Schema.String,
+  detail: Schema.String,
+}) {
+  override get message(): string {
+    return this.detail;
   }
 }
 

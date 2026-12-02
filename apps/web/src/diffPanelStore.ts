@@ -24,6 +24,8 @@ export type DiffPanelSelection =
   | { kind: "branch"; baseRef: string | null }
   | { kind: "unstaged" }
   | { kind: "commit"; sha: string; baseRef: string | null }
+  /** The thread's chosen jj revset, which the thread itself holds. */
+  | { kind: "revset" }
   | {
       kind: "turn";
       turnId: RunId;
@@ -39,12 +41,20 @@ const DEFAULT_SELECTION: DiffPanelSelection = { kind: "branch", baseRef: null };
 interface DiffPanelStoreState {
   byThreadKey: Record<string, DiffPanelSelection>;
   branchBaseRefByThreadKey: Record<string, string | null>;
-  selectGitScope: (ref: ScopedThreadRef, scope: "branch" | "unstaged") => void;
+  /** The thread's revset when a Git scope was last picked over it; a newer revset shows again. */
+  dismissedRevsetByThreadKey: Record<string, string | null>;
+  selectGitScope: (
+    ref: ScopedThreadRef,
+    scope: "branch" | "unstaged",
+    /** Pass the thread's revset when a person picks this scope; opening the panel does not. */
+    dismissedRevset?: string | null,
+  ) => void;
   selectBranchBaseRef: (ref: ScopedThreadRef, baseRef: string | null) => void;
   selectToolCall: (ref: ScopedThreadRef, target: ToolCallDiffTarget) => void;
   selectTurn: (ref: ScopedThreadRef, turnId: RunId, filePath?: string) => void;
   selectTurnRepository: (ref: ScopedThreadRef, turnId: RunId, repository: string | null) => void;
   selectCommit: (ref: ScopedThreadRef, sha: string) => void;
+  selectRevset: (ref: ScopedThreadRef) => void;
   reconcileTurnSelection: (ref: ScopedThreadRef, availableTurnIds: ReadonlyArray<RunId>) => void;
   removeThread: (ref: ScopedThreadRef) => void;
 }
@@ -69,7 +79,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
     (set) => ({
       byThreadKey: {},
       branchBaseRefByThreadKey: {},
-      selectGitScope: (ref, scope) =>
+      dismissedRevsetByThreadKey: {},
+      selectGitScope: (ref, scope, dismissedRevset) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const previous = state.byThreadKey[threadKey];
@@ -86,6 +97,14 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
               previous?.kind === "branch" || previous?.kind === "commit"
                 ? { ...state.branchBaseRefByThreadKey, [threadKey]: previous.baseRef }
                 : state.branchBaseRefByThreadKey,
+            ...(dismissedRevset === undefined
+              ? {}
+              : {
+                  dismissedRevsetByThreadKey: {
+                    ...state.dismissedRevsetByThreadKey,
+                    [threadKey]: dismissedRevset,
+                  },
+                }),
           };
         }),
       selectBranchBaseRef: (ref, baseRef) =>
@@ -163,6 +182,10 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             branchBaseRefByThreadKey: { ...state.branchBaseRefByThreadKey, [threadKey]: baseRef },
           };
         }),
+      selectRevset: (ref) =>
+        set((state) => ({
+          byThreadKey: { ...state.byThreadKey, [scopedThreadKey(ref)]: { kind: "revset" } },
+        })),
       reconcileTurnSelection: (ref, availableTurnIds) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
@@ -185,13 +208,19 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
       removeThread: (ref) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
-          if (!(threadKey in state.byThreadKey) && !(threadKey in state.branchBaseRefByThreadKey)) {
+          if (
+            !(threadKey in state.byThreadKey) &&
+            !(threadKey in state.branchBaseRefByThreadKey) &&
+            !(threadKey in state.dismissedRevsetByThreadKey)
+          ) {
             return state;
           }
           const { [threadKey]: _removed, ...byThreadKey } = state.byThreadKey;
           const { [threadKey]: _removedBaseRef, ...branchBaseRefByThreadKey } =
             state.branchBaseRefByThreadKey;
-          return { byThreadKey, branchBaseRefByThreadKey };
+          const { [threadKey]: _removedRevset, ...dismissedRevsetByThreadKey } =
+            state.dismissedRevsetByThreadKey;
+          return { byThreadKey, branchBaseRefByThreadKey, dismissedRevsetByThreadKey };
         }),
     }),
     {
@@ -203,6 +232,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
       partialize: (state) => ({
         byThreadKey: state.byThreadKey,
         branchBaseRefByThreadKey: state.branchBaseRefByThreadKey,
+        dismissedRevsetByThreadKey: state.dismissedRevsetByThreadKey,
       }),
     },
   ),
@@ -243,6 +273,25 @@ export function selectThreadDiffPanelSelection(
 ): DiffPanelSelection {
   if (!ref) return DEFAULT_SELECTION;
   return byThreadKey[scopedThreadKey(ref)] ?? DEFAULT_SELECTION;
+}
+
+/**
+ * The selection the panel shows. A thread's revset replaces the general Git scopes, which opening
+ * the panel also stores, until a person picks one of them over that same revset; a new revset,
+ * such as one its agent just chose, shows again. A turn, tool call or commit pick always stays.
+ */
+export function resolveRevsetSelection(
+  stored: DiffPanelSelection | undefined,
+  threadRevset: string | null,
+  dismissedRevset: string | null | undefined,
+): DiffPanelSelection {
+  if (threadRevset === null) {
+    return stored === undefined || stored.kind === "revset" ? DEFAULT_SELECTION : stored;
+  }
+  const generalScope = stored?.kind === "branch" || stored?.kind === "unstaged";
+  return stored === undefined || (generalScope && dismissedRevset !== threadRevset)
+    ? { kind: "revset" }
+    : stored;
 }
 
 export function selectThreadBranchBaseRef(

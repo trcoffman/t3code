@@ -7,7 +7,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { colocatedJjCheckout, offersThreadRevset } from "@t3tools/client-runtime/state/vcs";
 import {
   CHECKPOINT_DIFF_TRUNCATED_MARKER,
   type ReviewBranchCommitsResult,
@@ -44,8 +45,8 @@ import { cn } from "~/lib/utils";
 import {
   type DiffPanelSelection,
   resolveToolCallDiffTarget,
+  resolveRevsetSelection,
   selectThreadBranchBaseRef,
-  selectThreadDiffPanelSelection,
   useDiffPanelSessionStore,
   useDiffPanelStore,
 } from "../diffPanelStore";
@@ -117,6 +118,7 @@ import { serverEnvironment } from "../state/server";
 import { reviewEnvironment } from "../state/review";
 import { filesystemEnvironment } from "../state/filesystem";
 import { vcsEnvironment } from "../state/vcs";
+import { ThreadRevsetDialog } from "./ThreadRevsetDialog";
 import { buildBaseRefChoices, filterBaseRefChoices } from "../lib/baseRefChoices";
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
@@ -311,9 +313,23 @@ export default function DiffPanel({
   const activeRepositoryRoot =
     gitStatusQuery.data?.workingTree.rootPath ??
     (activeThread?.worktreePath ? undefined : activeProject?.repositoryIdentity?.rootPath);
-  const storedDiffSelection = useDiffPanelStore((state) =>
-    selectThreadDiffPanelSelection(state.byThreadKey, panelThreadRef),
+  const threadRevset = serverThread?.vcsScope?.revset ?? null;
+  // jj's working-copy commit `@` is what Git calls uncommitted.
+  const isJjCheckout = colocatedJjCheckout(gitStatusQuery.data) !== null;
+  const storedDiffSelection = resolveRevsetSelection(
+    useDiffPanelStore((state) =>
+      panelThreadRef ? state.byThreadKey[scopedThreadKey(panelThreadRef)] : undefined,
+    ),
+    threadRevset,
+    useDiffPanelStore((state) =>
+      panelThreadRef
+        ? state.dismissedRevsetByThreadKey[scopedThreadKey(panelThreadRef)]
+        : undefined,
+    ),
   );
+  const canChooseRevset =
+    serverThread !== null && offersThreadRevset(gitStatusQuery.data, serverThread.vcsScope);
+  const [revsetDialogOpen, setRevsetDialogOpen] = useState(false);
   const threadFolderIsRepo = gitStatusQuery.data?.isRepo ?? true;
   // The checkout the Git scopes read: the thread's folder, or a repository the thread changed.
   // A plain folder has no history of its own, so it starts on the latest one changed.
@@ -383,7 +399,9 @@ export default function DiffPanel({
   const isGitSelection =
     diffSelection.kind === "branch" ||
     diffSelection.kind === "unstaged" ||
-    diffSelection.kind === "commit";
+    diffSelection.kind === "commit" ||
+    diffSelection.kind === "revset";
+  const selectedRevset = diffSelection.kind === "revset" ? threadRevset : null;
   const toolCallItems = useQuietThreadVisibleTurnItems(toolCallSelection ? routeThreadRef : null);
   const toolCallDetail = useTurnItemDetail(
     toolCallSelection && routeThreadRef
@@ -406,7 +424,9 @@ export default function DiffPanel({
 
   const selectedRunId = diffSelection.kind === "turn" ? diffSelection.turnId : null;
   const selectedGitScope =
-    diffSelection.kind === "unstaged" || diffSelection.kind === "commit"
+    diffSelection.kind === "unstaged" ||
+    diffSelection.kind === "commit" ||
+    diffSelection.kind === "revset"
       ? diffSelection.kind
       : "branch";
   const selectedCommitSha = diffSelection.kind === "commit" ? diffSelection.sha : null;
@@ -429,7 +449,9 @@ export default function DiffPanel({
       ? `turn:${selectedTurn.runId}`
       : selectedCommitSha !== null
         ? `commit:${selectedCommitSha}`
-        : selectedGitScope;
+        : selectedRevset !== null
+          ? `revset:${selectedRevset}`
+          : selectedGitScope;
   const collapseScopeKey = panelThreadRef
     ? `${panelThreadRef.environmentId}:${panelThreadRef.threadId}:${reviewSectionId}`
     : null;
@@ -453,23 +475,30 @@ export default function DiffPanel({
     { enabled: (isGitRepo || hasRepositoryChanges) && selectedTurn !== undefined },
   );
   const branchDiffPreviewInput =
-    canReadFiles && isGitSelection && activeThread && gitCwd
+    canReadFiles && isGitSelection && activeThread && gitCwd && selectedRevset !== null
       ? {
           cwd: gitCwd,
-          ...(selectedBaseRef ? { baseRef: selectedBaseRef } : {}),
-          ...(selectedCommitSha !== null ? { commitSha: selectedCommitSha } : {}),
+          revset: selectedRevset,
           ignoreWhitespace: diffIgnoreWhitespace,
           metadataOnly: true,
-          ...(selectedCommitSha === null
-            ? {
-                sourceKind:
-                  selectedGitScope === "unstaged"
-                    ? ("working-tree" as const)
-                    : ("branch-range" as const),
-              }
-            : {}),
         }
-      : undefined;
+      : canReadFiles && isGitSelection && activeThread && gitCwd
+        ? {
+            cwd: gitCwd,
+            ...(selectedBaseRef ? { baseRef: selectedBaseRef } : {}),
+            ...(selectedCommitSha !== null ? { commitSha: selectedCommitSha } : {}),
+            ignoreWhitespace: diffIgnoreWhitespace,
+            metadataOnly: true,
+            ...(selectedCommitSha === null
+              ? {
+                  sourceKind:
+                    selectedGitScope === "unstaged"
+                      ? ("working-tree" as const)
+                      : ("branch-range" as const),
+                }
+              : {}),
+          }
+        : undefined;
   const canRefreshGitDiff = isGitRepo && isGitSelection && activeThread != null && gitCwd != null;
   // Read under the workspace mutation id, so each mutation refetches the diff; the panel stays
   // mounted while hidden, so a mutation made then is already reflected when it shows.
@@ -509,7 +538,9 @@ export default function DiffPanel({
         ? "working-tree"
         : selectedGitScope === "commit"
           ? "commit"
-          : "branch-range"),
+          : selectedGitScope === "revset"
+            ? "revset"
+            : "branch-range"),
   );
   const comparisonHeadRef =
     selectedGitSource?.headRef ??
@@ -526,9 +557,13 @@ export default function DiffPanel({
   const selectedGitScopeLabel =
     selectedCommitSha !== null
       ? (selectedCommitSubject ?? gt("Commit {sha}", { sha: selectedCommitSha.slice(0, 7) }))
-      : selectedGitScope === "unstaged"
-        ? gt("Uncommitted")
-        : gt("Changes");
+      : selectedRevset !== null
+        ? selectedRevset
+        : selectedGitScope === "unstaged"
+          ? isJjCheckout
+            ? gt("Working copy")
+            : gt("Uncommitted")
+          : gt("Changes");
   const selectedTurnLabel = gt("Turn {count}", { count: selectedCheckpointTurnCount ?? "?" });
   const selectedScopeLabel = toolCallSelection
     ? gt("Tool call")
@@ -994,7 +1029,7 @@ export default function DiffPanel({
   };
   const selectGitScope = (scope: "branch" | "unstaged") => {
     if (!panelThreadRef) return;
-    useDiffPanelStore.getState().selectGitScope(panelThreadRef, scope);
+    useDiffPanelStore.getState().selectGitScope(panelThreadRef, scope, threadRevset);
   };
   const selectBranchBaseRef = (baseRef: string | null) => {
     if (!panelThreadRef) return;
@@ -1029,7 +1064,9 @@ export default function DiffPanel({
       );
   };
   const selectScopeValue = (value: string) => {
-    if (value === "unstaged" || value === "branch") {
+    if (value === "revset") {
+      if (panelThreadRef) useDiffPanelStore.getState().selectRevset(panelThreadRef);
+    } else if (value === "unstaged" || value === "branch") {
       selectGitScope(value);
     } else if (value === selectedCommitValue) {
       selectGitScope("branch");
@@ -1097,18 +1134,33 @@ export default function DiffPanel({
                     </span>
                   </DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="unstaged" closeOnClick>
-                    <span>
-                      <T>Uncommitted</T>
-                    </span>
+                    <span>{isJjCheckout ? <T>Working copy</T> : <T>Uncommitted</T>}</span>
                   </DropdownMenuRadioItem>
                 </>
               )}
+              {threadRevset !== null ? (
+                <DropdownMenuRadioItem value="revset" closeOnClick>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span>
+                      <T>Revset</T>
+                    </span>
+                    <span className="ml-auto min-w-0 max-w-48 truncate font-mono text-xs text-muted-foreground">
+                      {threadRevset}
+                    </span>
+                  </span>
+                </DropdownMenuRadioItem>
+              ) : null}
               <DropdownMenuRadioItem value="latest" closeOnClick>
                 <span>
                   <T>Latest turn</T>
                 </span>
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
+            {canChooseRevset ? (
+              <DropdownMenuItem onClick={() => setRevsetDialogOpen(true)}>
+                {threadRevset === null ? <T>Choose revset...</T> : <T>Edit revset...</T>}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <T context="agent turn">Turn</T>
@@ -1707,11 +1759,13 @@ export default function DiffPanel({
                       ? gt("Loading tool call diff...")
                       : selectedTurn
                         ? gt("Loading checkpoint diff...")
-                        : selectedGitScope === "unstaged"
-                          ? gt("Loading uncommitted changes...")
-                          : selectedGitScope === "commit"
-                            ? gt("Loading commit...")
-                            : gt("Loading changes...")
+                        : selectedGitScope === "revset"
+                          ? gt("Loading revset...")
+                          : selectedGitScope === "unstaged"
+                            ? gt("Loading uncommitted changes...")
+                            : selectedGitScope === "commit"
+                              ? gt("Loading commit...")
+                              : gt("Loading changes...")
                   }
                 />
               ) : (
@@ -1885,6 +1939,13 @@ export default function DiffPanel({
           </div>
         </>
       )}
+      {revsetDialogOpen && serverThread ? (
+        <ThreadRevsetDialog
+          thread={serverThread}
+          onSaved={() => selectScopeValue("revset")}
+          onClose={() => setRevsetDialogOpen(false)}
+        />
+      ) : null}
     </DiffPanelShell>
   );
 }

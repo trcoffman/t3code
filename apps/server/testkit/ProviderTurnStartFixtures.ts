@@ -41,6 +41,7 @@ import * as ServerSettings from "../src/serverSettings.ts";
 import * as SourceControlProviderRegistry from "../src/sourceControl/SourceControlProviderRegistry.ts";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../src/vcs/GitVcsDriver.ts";
+import * as JjProcessTestkit from "../src/vcs/JjProcess.testkit.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../src/vcs/VcsProjectConfig.ts";
@@ -176,6 +177,8 @@ const makeIsolatedSupport = (prefix: string) => {
             layerProjectionStore,
             layerProjectStore,
             layerPullRequestService,
+            // Its repositories are Git only, so nothing runs jj.
+            JjProcessTestkit.layerUnused,
           ),
         ),
       ),

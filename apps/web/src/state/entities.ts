@@ -183,6 +183,14 @@ export function useThreadWorkspace(ref: ScopedThreadRef | null) {
   );
 }
 
+/** The thread's jj revset, holding through every other shell change. */
+export function useThreadRevset(ref: ScopedThreadRef | null): string | null {
+  return useAtomValue(
+    ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.quietThreadShellAtom(ref),
+    (shell) => shell?.vcsScope?.revset ?? null,
+  );
+}
+
 /** Every thread shell, held through streaming ticks and recorded opens unless `live` is set. */
 export function useQuietThreadShells(live = false): ReadonlyArray<EnvironmentThreadShell> {
   return useAtomValue(

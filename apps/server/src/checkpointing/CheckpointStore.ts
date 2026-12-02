@@ -7,6 +7,8 @@ import * as Semaphore from "effect/Semaphore";
 
 import type { CheckpointStoreError } from "./Errors.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as JjProcess from "../vcs/JjProcess.ts";
+import { makeJjColocationProbe } from "../vcs/jjColocation.ts";
 import type {
   VcsCaptureCheckpointInput,
   VcsCheckpointOps,
@@ -16,6 +18,8 @@ import type {
 } from "../vcs/VcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+
+const JJ_SNAPSHOT_TIMEOUT_MS = 30_000;
 
 export type CaptureCheckpointInput = VcsCaptureCheckpointInput;
 
@@ -136,6 +140,8 @@ export class CheckpointStore extends Context.Service<
 /** @public */
 export const make = Effect.gen(function* () {
   const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
+  const jj = yield* JjProcess.JjProcess;
+  const isJjColocated = yield* makeJjColocationProbe;
   const preparationPermit = yield* Semaphore.make(1);
 
   const prepareProjectCheckpoint = Effect.fn("CheckpointStore.prepareProjectCheckpoint")(
@@ -164,6 +170,26 @@ export const make = Effect.gen(function* () {
     return handle.driver.checkpoints satisfies VcsCheckpointOps;
   });
 
+  // jj records the working copy only when jj runs, so without this an agent's edits would have no
+  // jj operation to `jj op restore` to. A checkpoint never fails because jj could not snapshot.
+  const snapshotJj = Effect.fn("CheckpointStore.snapshotJj")(function* (rootPath: string) {
+    if (!(yield* isJjColocated(rootPath))) return;
+    yield* jj
+      .run({
+        operation: "CheckpointStore.snapshotJj",
+        cwd: rootPath,
+        args: ["util", "snapshot"],
+        timeoutMs: JJ_SNAPSHOT_TIMEOUT_MS,
+      })
+      .pipe(
+        Effect.catchTags({
+          VcsUnsupportedOperationError: (error) =>
+            Effect.logDebug("Skipped the jj snapshot", { detail: error.detail }),
+        }),
+        Effect.catch((error) => Effect.logWarning("Could not snapshot the jj working copy", error)),
+      );
+  });
+
   // The registry reads an unreadable repository as none; ask Git again so that fails here.
   const isGitRepository: CheckpointStore["Service"]["isGitRepository"] = Effect.fn(
     "CheckpointStore.isGitRepository",
@@ -176,8 +202,12 @@ export const make = Effect.gen(function* () {
   const captureCheckpoint: CheckpointStore["Service"]["captureCheckpoint"] = Effect.fn(
     "captureCheckpoint",
   )(function* (input) {
-    const checkpoints = yield* resolveCheckpoints(input.cwd);
-    return yield* checkpoints.captureCheckpoint(input);
+    const { driver, repository } = yield* vcsRegistry.resolve({ cwd: input.cwd });
+    const [range] = yield* Effect.all(
+      [driver.checkpoints.captureCheckpoint(input), snapshotJj(repository.rootPath)],
+      { concurrency: 2 },
+    );
+    return range;
   });
 
   const resolveCleanHead: CheckpointStore["Service"]["resolveCleanHead"] = Effect.fn(
@@ -229,8 +259,12 @@ export const make = Effect.gen(function* () {
   const restoreCheckpoint: CheckpointStore["Service"]["restoreCheckpoint"] = Effect.fn(
     "restoreCheckpoint",
   )(function* (input) {
-    const checkpoints = yield* resolveCheckpoints(input.cwd);
-    return yield* checkpoints.restoreCheckpoint(input);
+    const { driver, repository } = yield* vcsRegistry.resolve({ cwd: input.cwd });
+    // Before: edits the restore overwrites stay in jj. After: `jj undo` reverses the restore.
+    yield* snapshotJj(repository.rootPath);
+    const restored = yield* driver.checkpoints.restoreCheckpoint(input);
+    if (restored) yield* snapshotJj(repository.rootPath);
+    return restored;
   });
 
   const saveIndex: CheckpointStore["Service"]["saveIndex"] = Effect.fn("CheckpointStore.saveIndex")(

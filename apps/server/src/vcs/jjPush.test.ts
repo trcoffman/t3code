@@ -23,6 +23,10 @@ function jj(cwd: string, args: ReadonlyArray<string>) {
   if (result.status !== 0) throw new Error(`jj ${args.join(" ")}: ${result.stderr}`);
 }
 
+function jjOut(cwd: string, args: ReadonlyArray<string>) {
+  return NodeChildProcess.execFileSync("jj", args, { cwd, encoding: "utf8" }).trim();
+}
+
 const layer = JjProcess.layer.pipe(
   Layer.provideMerge(VcsProcess.layer),
   Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-jj-push-test-" })),
@@ -43,6 +47,26 @@ const stackedRepository = Effect.gen(function* () {
   jj(cwd, ["commit", "-m", "wip"]);
   jj(cwd, ["bookmark", "create", "wip", "-r", "@-"]);
   return cwd;
+});
+
+/** A colocated repository with an `origin` remote, trunk() set as `jj git clone` sets it. */
+const repositoryWithRemote = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-jj-push-" });
+  const remote = yield* fs.makeTempDirectoryScoped({ prefix: "t3-jj-push-remote-" });
+  NodeChildProcess.execFileSync("git", ["init", "--bare", "--quiet", remote]);
+  jj(cwd, ["git", "init", "--colocate"]);
+  jj(cwd, ["git", "remote", "add", "origin", remote]);
+  const commit = function* (file: string, message: string) {
+    yield* fs.writeFileString(`${cwd}/${file}`, `${file}\n`);
+    jj(cwd, ["commit", "-m", message]);
+    return jjOut(cwd, ["log", "--no-graph", "-r", "@-", "-T", "commit_id"]);
+  };
+  const publishTrunk = () => {
+    jj(cwd, ["git", "push", "--remote", "origin", "--bookmark", "main"]);
+    jj(cwd, ["config", "set", "--repo", 'revset-aliases."trunk()"', "main@origin"]);
+  };
+  return { cwd, commit, publishTrunk };
 });
 
 describe.skipIf(!jjAvailable)("JjPush.resolveBookmark", () => {
@@ -98,20 +122,63 @@ describe.skipIf(!jjAvailable)("JjPush.resolveBase", () => {
 
     it.effect("reads the remote's copy of a base that is on the remote", () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const push = yield* makeJjPush;
-        const cwd = yield* stackedRepository;
-        const remote = yield* fs.makeTempDirectoryScoped({ prefix: "t3-jj-push-remote-" });
-        NodeChildProcess.execFileSync("git", ["init", "--bare", "--quiet", remote]);
-        jj(cwd, ["git", "remote", "add", "origin", remote]);
-        jj(cwd, ["git", "push", "--remote", "origin", "--bookmark", "main"]);
+        const { cwd, commit, publishTrunk } = yield* repositoryWithRemote;
+        yield* commit("a.txt", "base");
+        jj(cwd, ["bookmark", "create", "main", "-r", "@-"]);
+        yield* commit("b.txt", "feature a");
+        jj(cwd, ["bookmark", "create", "feature-a", "-r", "@-"]);
+        publishTrunk();
+        jj(cwd, ["git", "push", "--remote", "origin", "--bookmark", "feature-a"]);
+        yield* commit("c.txt", "feature b");
+        jj(cwd, ["bookmark", "create", "feature-b", "-r", "@-"]);
         // The local bookmark moves on; the pull request still merges into what the remote has.
-        jj(cwd, ["bookmark", "set", "main", "-r", "feature", "--allow-backwards"]);
+        jj(cwd, ["bookmark", "set", "feature-a", "-r", "feature-b"]);
+        const push = yield* makeJjPush;
 
-        expect(yield* push.resolveBase(cwd, "main@origin..wip", "origin", "wip")).toEqual({
-          bookmark: "main",
-          ref: "refs/remotes/origin/main",
-        });
+        expect(
+          yield* push.resolveBase(cwd, "feature-a@origin..feature-b", "origin", "feature-b"),
+        ).toEqual({ bookmark: "feature-a", ref: "refs/remotes/origin/feature-a" });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("leaves a release branch trunk already contains to Git's default base", () =>
+      Effect.gen(function* () {
+        const { cwd, commit, publishTrunk } = yield* repositoryWithRemote;
+        yield* commit("a.txt", "release point");
+        jj(cwd, ["bookmark", "create", "release", "-r", "@-"]);
+        // The stack sits on an older trunk commit, above where the release branch was cut.
+        const oldTrunk = yield* commit("b.txt", "older trunk");
+        yield* commit("c.txt", "stack");
+        jj(cwd, ["bookmark", "create", "stack", "-r", "@-"]);
+        jj(cwd, ["new", oldTrunk]);
+        yield* commit("d.txt", "newer trunk");
+        jj(cwd, ["bookmark", "create", "main", "-r", "@-"]);
+        publishTrunk();
+        jj(cwd, ["git", "push", "--remote", "origin", "--bookmark", "release"]);
+        const push = yield* makeJjPush;
+
+        expect(yield* push.resolveBase(cwd, "trunk()..stack", "origin", "stack")).toBeNull();
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("takes the lower bookmark of a stack on trunk, and nothing for one on trunk", () =>
+      Effect.gen(function* () {
+        const { cwd, commit, publishTrunk } = yield* repositoryWithRemote;
+        yield* commit("a.txt", "trunk");
+        jj(cwd, ["bookmark", "create", "main", "-r", "@-"]);
+        publishTrunk();
+        yield* commit("b.txt", "feature a");
+        jj(cwd, ["bookmark", "create", "feature-a", "-r", "@-"]);
+        yield* commit("c.txt", "feature b");
+        jj(cwd, ["bookmark", "create", "feature-b", "-r", "@-"]);
+        const push = yield* makeJjPush;
+
+        expect(yield* push.resolveBase(cwd, "feature-a..feature-b", "origin", "feature-b")).toEqual(
+          { bookmark: "feature-a", ref: "refs/heads/feature-a" },
+        );
+        expect(
+          yield* push.resolveBase(cwd, "trunk()..feature-a", "origin", "feature-a"),
+        ).toBeNull();
       }).pipe(Effect.scoped),
     );
 
@@ -127,10 +194,6 @@ describe.skipIf(!jjAvailable)("JjPush.resolveBase", () => {
     );
   });
 });
-
-function jjOut(cwd: string, args: ReadonlyArray<string>) {
-  return NodeChildProcess.execFileSync("jj", args, { cwd, encoding: "utf8" }).trim();
-}
 
 describe.skipIf(!jjAvailable)("JjPush branch switching", () => {
   it.layer(layer)((it) => {

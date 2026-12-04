@@ -113,8 +113,9 @@ export const makeJjPush = Effect.gen(function* () {
 
   /**
    * The pull request base for a revset: the nearest bookmark below its roots, which a stack
-   * such as `feature-a..feature-b` names itself. Null when there is none or several, so the
-   * caller falls back to the base it would choose for Git.
+   * such as `feature-a..feature-b` names itself. Bookmarks trunk already contains are left
+   * out: a release branch cut below an older trunk commit is not the stack's parent. Null when
+   * there is none or several, so the caller falls back to the base it would choose for Git.
    */
   const resolveBase = Effect.fn("JjPush.resolveBase")(function* (
     cwd: string,
@@ -134,7 +135,7 @@ export const makeJjPush = Effect.gen(function* () {
         "log",
         "--no-graph",
         "-r",
-        `heads(::(roots(${threadRevset})-) & (bookmarks() | remote_bookmarks(remote=exact:${remoteLiteral})))`,
+        `heads((::(roots(${threadRevset})-) ~ ::trunk()) & (bookmarks() | remote_bookmarks(remote=exact:${remoteLiteral})))`,
         "-T",
         `${template} ++ "\n"`,
       ],

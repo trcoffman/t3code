@@ -9252,6 +9252,71 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     const workspaceNames = (cwd: string) =>
       jjRead(cwd, ["workspace", "list", "-T", 'self.name() ++ "\\n"']).trim().split("\n");
 
+    /** A project and a thread scoped to a jj revset, as T3 records a thread working on a stack. */
+    const seedJjThread = (repoDir: string, threadId: ThreadId, revset: string) => {
+      const projectId = ProjectId.make(`project:${threadId}`);
+      const providerInstanceId = ProviderInstanceId.make("codex");
+      const createdAt = DateTime.makeUnsafe("2026-12-02T00:00:00.000Z");
+      return Effect.gen(function* () {
+        yield* (yield* ProjectStore.ProjectStoreV2).apply({
+          sequence: 1,
+          eventId: EventId.make(`event:${threadId}:project`),
+          aggregateKind: "project",
+          aggregateId: projectId,
+          occurredAt: DateTime.formatIso(createdAt),
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+          type: "project.created",
+          payload: {
+            projectId,
+            title: "jj stack",
+            workspaceRoot: repoDir,
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: DateTime.formatIso(createdAt),
+            updatedAt: DateTime.formatIso(createdAt),
+          },
+        });
+        yield* (yield* ProjectionStore.ProjectionStoreV2).apply({
+          id: EventId.make(`event:${threadId}:thread`),
+          type: "thread.created",
+          threadId,
+          providerInstanceId,
+          occurredAt: createdAt,
+          payload: {
+            createdBy: "user",
+            creationSource: "web",
+            id: threadId,
+            projectId,
+            title: "jj stack",
+            providerInstanceId,
+            modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: repoDir,
+            activeProviderThreadId: null,
+            lineage: {
+              parentThreadId: null,
+              relationshipToParent: null,
+              rootThreadId: threadId,
+            },
+            forkedFrom: null,
+            vcsScope: { kind: "jj", revset },
+            createdAt,
+            updatedAt: createdAt,
+            archivedAt: null,
+            settledOverride: null,
+            settledAt: null,
+            lastVisitedAt: null,
+            deletedAt: null,
+          },
+        });
+      });
+    };
+
     it.effect.skipIf(!jjAvailable)(
       "makes a jj workspace in a colocated jj repository and forgets it on removal",
       () =>
@@ -9433,69 +9498,9 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           jj(["commit", "-m", "feature b"]);
           jj(["bookmark", "create", "feature-b", "-r", "@-"]);
 
-          const projectId = ProjectId.make("project:jj-stack");
           const threadId = ThreadId.make("thread:jj-stack");
-          const providerInstanceId = ProviderInstanceId.make("codex");
-          const createdAt = DateTime.makeUnsafe("2026-12-02T00:00:00.000Z");
           const { manager, providerCalls } = yield* makeManager({
-            seed: Effect.gen(function* () {
-              yield* (yield* ProjectStore.ProjectStoreV2).apply({
-                sequence: 1,
-                eventId: EventId.make("event:jj-stack:project"),
-                aggregateKind: "project",
-                aggregateId: projectId,
-                occurredAt: DateTime.formatIso(createdAt),
-                commandId: null,
-                causationEventId: null,
-                correlationId: null,
-                metadata: {},
-                type: "project.created",
-                payload: {
-                  projectId,
-                  title: "jj stack",
-                  workspaceRoot: repoDir,
-                  defaultModelSelection: null,
-                  scripts: [],
-                  createdAt: DateTime.formatIso(createdAt),
-                  updatedAt: DateTime.formatIso(createdAt),
-                },
-              });
-              yield* (yield* ProjectionStore.ProjectionStoreV2).apply({
-                id: EventId.make("event:jj-stack:thread"),
-                type: "thread.created",
-                threadId,
-                providerInstanceId,
-                occurredAt: createdAt,
-                payload: {
-                  createdBy: "user",
-                  creationSource: "web",
-                  id: threadId,
-                  projectId,
-                  title: "jj stack",
-                  providerInstanceId,
-                  modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
-                  runtimeMode: "full-access",
-                  interactionMode: "default",
-                  branch: null,
-                  worktreePath: repoDir,
-                  activeProviderThreadId: null,
-                  lineage: {
-                    parentThreadId: null,
-                    relationshipToParent: null,
-                    rootThreadId: threadId,
-                  },
-                  forkedFrom: null,
-                  vcsScope: { kind: "jj", revset: "feature-a..feature-b" },
-                  createdAt,
-                  updatedAt: createdAt,
-                  archivedAt: null,
-                  settledOverride: null,
-                  settledAt: null,
-                  lastVisitedAt: null,
-                  deletedAt: null,
-                },
-              });
-            }),
+            seed: seedJjThread(repoDir, threadId, "feature-a..feature-b"),
           });
 
           const result = yield* manager.runJjStackedAction({
@@ -9509,6 +9514,66 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           expect(created(providerCalls)).toEqual([
             { baseRefName: "feature-a", headSelector: "feature-b" },
           ]);
+        }),
+    );
+
+    it.effect.skipIf(!jjAvailable)(
+      "opens a stack on an older trunk commit against the default branch, not a release branch below it",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const repoDir = yield* makeTempDir("t3code-jj-release-");
+          yield* initRepo(repoDir);
+          const remoteDir = yield* createBareRemote();
+          yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+          NodeChildProcess.spawnSync("jj", ["git", "init", "--colocate"], { cwd: repoDir });
+          const jj = (args: ReadonlyArray<string>) =>
+            NodeChildProcess.execFileSync("jj", args, {
+              cwd: repoDir,
+              encoding: "utf8",
+              env: { ...process.env, JJ_USER: "t", JJ_EMAIL: "t@t" },
+            });
+          const commit = function* (file: string, message: string) {
+            yield* fs.writeFileString(NodePath.join(repoDir, file), `${file}\n`);
+            jj(["commit", "-m", message]);
+            return jj(["log", "--no-graph", "-r", "@-", "-T", "commit_id"]).trim();
+          };
+          yield* commit("release.ts", "release point");
+          jj(["bookmark", "create", "20261130", "-r", "@-"]);
+          const olderTrunk = yield* commit("older.ts", "older trunk");
+          yield* commit("stack.ts", "stack change");
+          jj(["bookmark", "create", "stack", "-r", "@-"]);
+          jj(["new", olderTrunk]);
+          yield* commit("newer.ts", "newer trunk");
+          jj(["bookmark", "set", "main", "-r", "@-"]);
+          jj(["git", "push", "--remote", "origin", "--bookmark", "main"]);
+          jj(["git", "push", "--remote", "origin", "--bookmark", "20261130"]);
+          jj(["config", "set", "--repo", 'revset-aliases."trunk()"', "main@origin"]);
+
+          const threadId = ThreadId.make("thread:jj-release");
+          let generated: { baseBranch: string; commitSummary: string } | undefined;
+          const { manager, providerCalls } = yield* makeManager({
+            seed: seedJjThread(repoDir, threadId, "trunk()..stack"),
+            textGeneration: {
+              generatePrContent: (input) => {
+                generated = { baseBranch: input.baseBranch, commitSummary: input.commitSummary };
+                return Effect.succeed({ title: "Stack change", body: "Stack body" });
+              },
+            },
+          });
+
+          yield* manager.runJjStackedAction({
+            actionId: "jj-release",
+            cwd: repoDir,
+            action: "create_pr",
+            threadId,
+          });
+
+          expect(created(providerCalls)).toEqual([{ baseRefName: "main", headSelector: "stack" }]);
+          expect(generated?.baseBranch).toBe("main");
+          // Trunk's own commits, older or newer, are not the pull request's.
+          expect(generated?.commitSummary).toContain("stack change");
+          expect(generated?.commitSummary).not.toMatch(/release point|older trunk|newer trunk/);
         }),
     );
 
